@@ -160,87 +160,237 @@ function lockPaths(workspace) {
   return { runsDir, stateLock: path.join(runsDir, '.state.lock') };
 }
 
-/** 获取独占锁文件（wx）。仅在持有者 TTL 过期后允许接管（rename 比较交换）。 */
-export function acquireFileLock(lockFile, info, ttlMinutes = 60) {
-  ensureDir(path.dirname(lockFile));
-  const now = Date.now();
-  const record = { ...info, startedAt: info.startedAt || new Date(now).toISOString(), heartbeatAt: new Date(now).toISOString(), expiresAt: new Date(now + ttlMinutes * 60000).toISOString(), ttlMinutes };
-  for (let attempt = 0; attempt < 3; attempt++) {
+const LOCK_SLEEP = new Int32Array(new SharedArrayBuffer(4));
+function sleepMs(ms) { Atomics.wait(LOCK_SLEEP, 0, 0, ms); }
+function tokenOf(prefix) { return prefix + '-' + process.pid + '-' + Date.now() + '-' + crypto.randomBytes(3).toString('hex'); }
+function readRawText(file) { try { return fs.readFileSync(file, 'utf8'); } catch { return null; } }
+function parseJsonRaw(raw) { if (raw == null) return null; try { return JSON.parse(raw); } catch { return null; } }
+
+function writeFileAtomicPlain(file, text) {
+  assertNotSymlink(file);
+  const tmp = `${file}.tmp-${process.pid}-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
+  try {
+    fs.writeFileSync(tmp, text, { encoding: 'utf8', flag: 'wx' });
+    assertNotSymlink(file);
+    fs.renameSync(tmp, file);
+  } catch (e) {
+    try { fs.unlinkSync(tmp); } catch {}
+    throw e;
+  }
+}
+
+// 锁元操作使用短 guard 锁串行化：检查 holder、校验过期、原子替换/删除都不会互相踩踏。
+function acquireGuard(lockFile, timeoutMs = 5000) {
+  const guardFile = lockFile + '.guard';
+  ensureDir(path.dirname(guardFile));
+  const deadline = Date.now() + timeoutMs;
+  const token = tokenOf('guard');
+  const record = { pid: process.pid, token, startedAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 5000).toISOString() };
+  while (Date.now() < deadline) {
     try {
-      assertNotSymlink(lockFile);
-      const fd = fs.openSync(lockFile, 'wx');
-      fs.writeFileSync(fd, JSON.stringify(record, null, 2) + '\n', 'utf8');
-      fs.closeSync(fd);
-      return record;
+      assertNotSymlink(guardFile);
+      const fd = fs.openSync(guardFile, 'wx');
+      try { fs.writeFileSync(fd, JSON.stringify(record) + '\n', 'utf8'); } finally { fs.closeSync(fd); }
+      return { guardFile, token };
     } catch (e) {
-      if (e.code !== 'EEXIST') throw e;
-      let holder = readJsonSafe(lockFile, null);
-      // 刚以 wx 创建、正文尚未写完整的锁文件会短暂为空/半截；先短暂等待，不能误判为陈旧锁接管。
-      if (!holder) {
-        for (let wait = 0; wait < 3 && !holder; wait++) {
-          Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
-          holder = readJsonSafe(lockFile, null);
-        }
-        if (!holder) {
-          let stat = null;
-          try { stat = fs.statSync(lockFile); } catch { /* 锁已消失 */ }
-          if (stat && Date.now() - stat.mtimeMs < 1000) throw new LockHeldError(lockFile, null);
-        }
+      if (e.code && e.code !== 'EEXIST') throw e;
+      const raw = readRawText(guardFile);
+      const holder = parseJsonRaw(raw);
+      let stale = false;
+      if (holder && typeof holder.expiresAt === 'string') {
+        stale = !(Date.parse(holder.expiresAt) > Date.now());
+      } else {
+        try { const st = fs.statSync(guardFile); stale = Date.now() - st.mtimeMs > 2000; } catch { stale = true; }
       }
-      const exp = holder && holder.expiresAt ? Date.parse(holder.expiresAt) : 0;
-      if (!holder || !Number.isFinite(exp) || exp <= now) {
-        // 陈旧锁：改名后重试 wx（比较交换）
-        const stale = `${lockFile}.stale-${now}-${crypto.randomBytes(2).toString('hex')}`;
-        try { fs.renameSync(lockFile, stale); } catch {}
-        try { fs.unlinkSync(stale); } catch {}
+      if (stale) {
+        const stalePath = `${guardFile}.stale-${process.pid}-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`;
+        try {
+          fs.renameSync(guardFile, stalePath);
+          const moved = readRawText(stalePath);
+          if (moved === raw) {
+            try { fs.unlinkSync(stalePath); } catch {}
+          } else {
+            try { if (!fs.existsSync(guardFile)) fs.renameSync(stalePath, guardFile); else fs.unlinkSync(stalePath); } catch {}
+          }
+        } catch {}
         continue;
       }
-      throw new LockHeldError(lockFile, holder);
+      sleepMs(5);
     }
   }
-  throw new LockHeldError(lockFile, readJsonSafe(lockFile, null));
+  throw new LockHeldError(lockFile, readLock(lockFile));
+}
+
+function releaseGuard(guard) {
+  const raw = readRawText(guard.guardFile);
+  if (raw == null) return;
+  const holder = parseJsonRaw(raw);
+  if (!holder || holder.token !== guard.token) return;
+  try { fs.unlinkSync(guard.guardFile); } catch {}
+}
+
+function withLockGuard(lockFile, fn) {
+  const guard = acquireGuard(lockFile);
+  try { return fn(); } finally { releaseGuard(guard); }
+}
+
+/** 获取独占锁文件（wx 创建；陈旧锁在 guard 内校验 holder 后原子替换）。 */
+export function acquireFileLock(lockFile, info, ttlMinutes = 60) {
+  ensureDir(path.dirname(lockFile));
+  let lastErr = null;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    try {
+      return withLockGuard(lockFile, () => {
+        const now = Date.now();
+        const startedAt = info && info.startedAt ? info.startedAt : new Date(now).toISOString();
+        const record = {
+          ...info,
+          startedAt,
+          heartbeatAt: new Date(now).toISOString(),
+          expiresAt: new Date(now + ttlMinutes * 60000).toISOString(),
+          ttlMinutes,
+        };
+        const raw = readRawText(lockFile);
+        if (raw == null) {
+          try {
+            assertNotSymlink(lockFile);
+            const fd = fs.openSync(lockFile, 'wx');
+            try { fs.writeFileSync(fd, JSON.stringify(record, null, 2) + '\n', 'utf8'); } finally { fs.closeSync(fd); }
+            return record;
+          } catch (e) {
+            if (e.code === 'EEXIST') { const err = new Error('lock appeared'); err.code = 'LOCK_RETRY'; throw err; }
+            throw e;
+          }
+        }
+        const holder = parseJsonRaw(raw);
+        if (!holder) {
+          let age = Infinity;
+          try { age = Date.now() - fs.statSync(lockFile).mtimeMs; } catch {}
+          if (age < 1000) throw new LockHeldError(lockFile, null);
+        } else {
+          const exp = typeof holder.expiresAt === 'string' ? Date.parse(holder.expiresAt) : 0;
+          if (Number.isFinite(exp) && exp > now) throw new LockHeldError(lockFile, holder);
+        }
+        // 陈旧锁：再次确认待接管的仍是刚才观察到的 holder（防止误覆盖刚续期/新建的锁），再原子替换。
+        const recheck = readRawText(lockFile);
+        if (recheck !== raw) { const err = new Error('lock changed during takeover'); err.code = 'LOCK_RETRY'; throw err; }
+        writeFileAtomicPlain(lockFile, JSON.stringify(record, null, 2) + '\n');
+        return record;
+      });
+    } catch (e) {
+      if (e && e.code === 'LOCK_RETRY') { lastErr = e; sleepMs(5); continue; }
+      throw e;
+    }
+  }
+  throw new LockHeldError(lockFile, readLock(lockFile) || lastErr);
 }
 
 export function readLock(lockFile) {
   return readJsonSafe(lockFile, null);
 }
 
+/** 续期：必须校验 holder（runId）一致；在 guard 内原子替换锁文件。 */
 export function refreshLock(lockFile, runId, extendMinutes = 0) {
-  const holder = readJsonSafe(lockFile, null);
-  if (!holder) return null;
-  if (runId && holder.runId !== runId) return null;
-  const now = Date.now();
-  const ttl = Math.max(holder.ttlMinutes || 60, 1);
-  holder.heartbeatAt = new Date(now).toISOString();
-  holder.expiresAt = new Date(now + (extendMinutes > 0 ? extendMinutes : ttl) * 60000).toISOString();
-  writeJsonAtomic(lockFile, holder);
-  return holder;
+  if (!runId) return null;
+  if (!fs.existsSync(lockFile)) return null;
+  return withLockGuard(lockFile, () => {
+    const raw = readRawText(lockFile);
+    if (raw == null) return null;
+    const holder = parseJsonRaw(raw);
+    if (!holder || holder.runId !== runId) return null;
+    const now = Date.now();
+    const ttl = Math.max(holder.ttlMinutes || 60, 1);
+    holder.heartbeatAt = new Date(now).toISOString();
+    holder.expiresAt = new Date(now + (extendMinutes > 0 ? extendMinutes : ttl) * 60000).toISOString();
+    const again = readRawText(lockFile);
+    if (again !== raw) return null;
+    writeFileAtomicPlain(lockFile, JSON.stringify(holder, null, 2) + '\n');
+    return holder;
+  });
 }
 
+/** 释放：仅当 holder 匹配（或双方都无 runId 的兼容锁）时删除，防止误删接管后的新锁。 */
 export function releaseLock(lockFile, runId) {
-  const holder = readJsonSafe(lockFile, null);
-  if (!holder) return true;
-  if (runId && holder.runId !== runId) return false;
-  try { fs.unlinkSync(lockFile); } catch {}
-  return true;
+  if (!fs.existsSync(lockFile)) return true;
+  return withLockGuard(lockFile, () => {
+    const raw = readRawText(lockFile);
+    if (raw == null) return true;
+    const holder = parseJsonRaw(raw);
+    if (holder) {
+      if (runId) { if (holder.runId !== runId) return false; }
+      else if (holder.runId) return false;
+    } else if (runId) {
+      return false;
+    }
+    const again = readRawText(lockFile);
+    if (again !== raw) return false;
+    try { fs.unlinkSync(lockFile); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+    return true;
+  });
 }
 
-/** 进程内/跨进程短锁：用于 state.json 读改写（不与运行锁混淆）。 */
-export function withStateLock(workspace, fn, { ttlMinutes = 2, timeoutMs = 15000 } = {}) {
+const heldStateLocks = new Map();
+
+/** 进程内/跨进程短锁：用于 state.json 读改写；同一工作区支持同步重入（writeState 在 withStateLock 内调用不重复加锁）。 */
+export function withStateLock(workspace, fn, { ttlMinutes = 2, timeoutMs = 15000, lockKey = null } = {}) {
+  const key = path.resolve(lockKey || workspace);
+  const depth = heldStateLocks.get(key) || 0;
+  if (depth > 0) {
+    heldStateLocks.set(key, depth + 1);
+    try { return fn(); } finally {
+      const n = (heldStateLocks.get(key) || 1) - 1;
+      if (n <= 0) heldStateLocks.delete(key); else heldStateLocks.set(key, n);
+    }
+  }
   const { stateLock } = lockPaths(workspace);
   const deadline = Date.now() + timeoutMs;
-  const info = { kind: 'state-io', pid: process.pid, runId: `state-${process.pid}-${Date.now()}`, ttlMinutes };
+  const info = { kind: 'state-io', pid: process.pid, runId: tokenOf('state'), ttlMinutes };
   let acquired = null;
   while (Date.now() < deadline) {
     try { acquired = acquireFileLock(stateLock, info, ttlMinutes); break; }
     catch (e) {
       if (e.code !== 'LOCK_HELD') throw e;
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+      sleepMs(30);
     }
   }
   if (!acquired) throw new LockHeldError(stateLock, readLock(stateLock));
+  heldStateLocks.set(key, 1);
   try { return fn(); }
-  finally { releaseLock(stateLock, info.runId); }
+  finally {
+    heldStateLocks.delete(key);
+    releaseLock(stateLock, info.runId);
+  }
+}
+
+/** 通用带 TTL/陈旧回收的本地文件锁，供 task-graph/learnings/circuit-breaker 等复用。 */
+export function withFileLock(lockFile, info, fn, { ttlMinutes = 5, timeoutMs = 5000 } = {}) {
+  const key = path.resolve(lockFile);
+  const depth = heldStateLocks.get(key) || 0;
+  if (depth > 0) {
+    heldStateLocks.set(key, depth + 1);
+    try { return fn(); } finally {
+      const n = (heldStateLocks.get(key) || 1) - 1;
+      if (n <= 0) heldStateLocks.delete(key); else heldStateLocks.set(key, n);
+    }
+  }
+  const deadline = Date.now() + timeoutMs;
+  const runId = (info && info.runId) || tokenOf('filelock');
+  const recordInfo = { ...(info || {}), pid: process.pid, runId };
+  let acquired = null;
+  while (Date.now() < deadline) {
+    try { acquired = acquireFileLock(lockFile, recordInfo, ttlMinutes); break; }
+    catch (e) {
+      if (e.code !== 'LOCK_HELD') throw e;
+      sleepMs(30);
+    }
+  }
+  if (!acquired) throw new LockHeldError(lockFile, readLock(lockFile));
+  heldStateLocks.set(key, 1);
+  try { return fn(); }
+  finally {
+    heldStateLocks.delete(key);
+    releaseLock(lockFile, runId);
+  }
 }
 
 export function stateFile(workspace) {
@@ -357,7 +507,7 @@ function assertSchedulesWrite(prev, next) {
   };
 }
 
-export function writeState(workspace, next, { expectRev } = {}) {
+function applyStateWrite(workspace, next, { expectRev } = {}) {
   const file = stateFile(workspace);
   const prev = readJsonSafe(file, null);
   const prevRev = prev && typeof prev.rev === 'number' ? prev.rev : 0;
@@ -374,13 +524,19 @@ export function writeState(workspace, next, { expectRev } = {}) {
   return next;
 }
 
+/** 公共写入口始终在统一状态锁内执行；未加锁实现为模块私有，不暴露旁路。 */
+export function writeState(workspace, next, options = {}) {
+  const { lockTimeoutMs } = options || {};
+  return withStateLock(workspace, () => applyStateWrite(workspace, next, options), lockTimeoutMs ? { timeoutMs: lockTimeoutMs } : {});
+}
+
 /** 加锁读改写：mutator 可修改传入 state 或返回新对象；自动 rev+1。 */
 export function updateState(workspace, mutator) {
   return withStateLock(workspace, () => {
     const state = readState(workspace);
     const rev = typeof state.rev === 'number' ? state.rev : 0;
     const out = mutator(state) || state;
-    return writeState(workspace, out, { expectRev: rev });
+    return applyStateWrite(workspace, out, { expectRev: rev });
   });
 }
 
@@ -409,7 +565,7 @@ export function updateSchedules(workspace, mutator, options = {}) {
       updatedAt: new Date().toISOString(),
       by: options.by || 'state-io',
     };
-    return writeState(workspace, out, { expectRev: rev });
+    return applyStateWrite(workspace, out, { expectRev: rev });
   });
 }
 

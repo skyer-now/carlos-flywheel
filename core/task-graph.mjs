@@ -15,7 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { readState, readJsonSafe, writeJsonAtomic, writeTextAtomic, shanghaiDate, redactText, nowIso } from './state-io.mjs';
+import { readState, readJsonSafe, writeJsonAtomic, writeTextAtomic, shanghaiDate, redactText, nowIso, withFileLock } from './state-io.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_WS = path.resolve(__dirname, '..');
@@ -62,26 +62,23 @@ function render(list) {
   writeTextAtomic(path.join(args.workspace, 'tasks', 'graph.md'), lines.join('\n') + '\n');
 }
 function withLock(fn) {
-  // 简单原子锁（task-graph 专用，避免与 state 锁混淆）
-  fs.mkdirSync(path.dirname(lockFile), { recursive: true });
-  let fd = null;
-  for (let i = 0; i < 20; i++) {
-    try { fd = fs.openSync(lockFile, 'wx'); break; } catch (e) { if (e.code !== 'EEXIST') throw e; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25); }
-  }
-  if (fd === null) throw new Error('task-graph lock held');
-  fs.writeFileSync(fd, JSON.stringify({ pid: process.pid, at: nowIso() })); fs.closeSync(fd);
-  try { return fn(); } finally { try { fs.unlinkSync(lockFile); } catch {} }
+  const info = { kind: 'task-graph', pid: process.pid, runId: 'taskgraph-' + process.pid + '-' + Date.now() + '-' + crypto.randomBytes(2).toString('hex') };
+  return withFileLock(lockFile, info, fn, { ttlMinutes: 5, timeoutMs: 5000 });
 }
 
 if (cmd === 'add') {
   if (!args.title) { console.error('add requires --title'); process.exit(2); }
-  const list = load();
-  const id = 'T-' + crypto.createHash('sha1').update(args.title + '|' + (args.source || '')).digest('hex').slice(0, 8);
-  if (!list.find((x) => x.id === id)) {
-    list.push({ id, title: redactText(args.title, 200), priority: args.priority || 'P2', status: 'queued', deps: args.deps, attempts: 0, outcome: null, claimedBy: null, source: args.source || 'manual', evidence: args.evidence, createdAt: nowIso(), updatedAt: nowIso() });
-    withLock(() => save(list));
-  }
-  console.log(JSON.stringify({ ok: true, task: list.find((x) => x.id === id) }, null, 2));
+  const res = withLock(() => {
+    const list = load();
+    const id = 'T-' + crypto.createHash('sha1').update(args.title + '|' + (args.source || '')).digest('hex').slice(0, 8);
+    const existing = list.find((x) => x.id === id);
+    if (existing) return { ok: true, duplicate: true, task: existing };
+    const task = { id, title: redactText(args.title, 200), priority: args.priority || 'P2', status: 'queued', deps: args.deps, attempts: 0, outcome: null, claimedBy: null, source: args.source || 'manual', evidence: args.evidence, createdAt: nowIso(), updatedAt: nowIso() };
+    list.push(task);
+    save(list);
+    return { ok: true, task };
+  });
+  console.log(JSON.stringify(res, null, 2));
 } else if (cmd === 'list') {
   let list = load();
   if (args.status) list = list.filter((x) => x.status === args.status);
@@ -171,8 +168,11 @@ if (cmd === 'add') {
   });
   console.log(JSON.stringify(res, null, 2));
 } else if (cmd === 'render') {
-  const list = load(); render(list);
-  console.log(JSON.stringify({ ok: true, count: list.length, file: 'tasks/graph.md' }, null, 2));
+  const res = withLock(() => {
+    const list = load(); render(list);
+    return { ok: true, count: list.length, file: 'tasks/graph.md' };
+  });
+  console.log(JSON.stringify(res, null, 2));
 } else {
   console.error('Unknown command. Use sync|add|list|claim|update|render'); process.exit(2);
 }
