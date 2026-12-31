@@ -177,7 +177,7 @@ test('record-build：缺构建来源返回 REPO_REQUIRED，不再回落专版默
   }
 });
 
-test('public-cutover-prompts：4 条自动调度提示词均包含节点运行锁 start/finish 且无过期目标版本', () => {
+test('public-cutover-prompts：4 条自动调度提示词均包含节点运行锁 start/finish 且无过期目标版本', { skip: !fs.existsSync(path.join(HUB, 'docs', 'public-cutover-prompts.json')) ? 'internal docs not included in public export' : false }, () => {
   const file = path.join(HUB, 'docs', 'public-cutover-prompts.json');
   const j = JSON.parse(fs.readFileSync(file, 'utf8'));
   const expected = {
