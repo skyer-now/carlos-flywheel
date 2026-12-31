@@ -16,24 +16,89 @@ import crypto from 'node:crypto';
 
 export const SCHEMA = 2;
 
-export function shanghaiDate(d = new Date()) {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+export function projectTimeZone(env = process.env) {
+  const raw = env && env.CARLOS_FLYWHEEL_TIMEZONE ? String(env.CARLOS_FLYWHEEL_TIMEZONE).trim() : '';
+  const tz = raw || 'Asia/Shanghai';
+  try { new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(new Date()); return tz; } catch { return 'Asia/Shanghai'; }
 }
 
-export function shanghaiHHmm(d = new Date()) {
-  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(d);
-  const h = parts.find((p) => p.type === 'hour')?.value || '00';
-  const m = parts.find((p) => p.type === 'minute')?.value || '00';
-  return `${h}:${m}`;
+function tzOffsetMinutes(utcMs, timeZone) {
+  const d = new Date(utcMs);
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+  }).formatToParts(d);
+  const map = {};
+  for (const p of parts) map[p.type] = p.value;
+  const asUtc = Date.UTC(Number(map.year), Number(map.month) - 1, Number(map.day), Number(map.hour), Number(map.minute), Number(map.second));
+  return Math.round((asUtc - Math.floor(utcMs / 1000) * 1000) / 60000);
 }
 
-/** 解析时间；无偏移的 ISO 串按 Asia/Shanghai 解释。返回毫秒，失败返回 NaN。 */
+function offsetLabel(minutes) {
+  const sign = minutes >= 0 ? '+' : '-';
+  const a = Math.abs(minutes);
+  return sign + String(Math.floor(a / 60)).padStart(2, '0') + ':' + String(a % 60).padStart(2, '0');
+}
+
+/** 按项目时区（默认 Asia/Shanghai，可由 CARLOS_FLYWHEEL_TIMEZONE 覆盖）返回本地日期/时间/ISO。 */
+export function zonedParts(input = new Date(), timeZone = projectTimeZone()) {
+  const d = input instanceof Date ? input : new Date(input);
+  const ms = d.getTime();
+  if (!Number.isFinite(ms)) throw new Error('invalid date');
+  const tz = timeZone || projectTimeZone();
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+  }).formatToParts(d);
+  const map = {};
+  for (const p of parts) map[p.type] = p.value;
+  const date = `${map.year}-${map.month}-${map.day}`;
+  const time = `${map.hour}:${map.minute}`;
+  const seconds = map.second || '00';
+  const minutes = Number(map.hour) * 60 + Number(map.minute);
+  const off = tzOffsetMinutes(ms, tz);
+  return {
+    date, time, iso: `${date}T${time}:${seconds}${offsetLabel(off)}`,
+    minutes, timeZone: tz, offsetMinutes: off,
+  };
+}
+
+export function shanghaiDate(d = new Date(), timeZone = projectTimeZone()) {
+  return zonedParts(d, timeZone).date;
+}
+
+export function shanghaiHHmm(d = new Date(), timeZone = projectTimeZone()) {
+  return zonedParts(d, timeZone).time;
+}
+
+/** 解析时间；无偏移的 ISO 串按项目时区解释。返回毫秒，失败返回 NaN。 */
 export function parseTimeMs(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : NaN;
   if (typeof value !== 'string' || !value.trim()) return NaN;
   const s = value.trim();
-  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(s)) return Date.parse(s + '+08:00');
+  const local = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?$/.exec(s);
+  if (local) {
+    const [, y, mo, d, h, mi, sec = '0', frac = '0'] = local;
+    const tz = projectTimeZone();
+    const utcGuess = Date.UTC(Number(y), Number(mo) - 1, Number(d), Number(h), Number(mi), Number(sec), Number(frac.padEnd(3, '0')));
+    const off1 = tzOffsetMinutes(utcGuess, tz);
+    const actual = utcGuess - off1 * 60000;
+    const off2 = tzOffsetMinutes(actual, tz);
+    return off2 === off1 ? actual : utcGuess - off2 * 60000;
+  }
   return Date.parse(s);
+}
+
+/** 由本地日期 + 分钟数生成带项目时区偏移的 ISO 时间。 */
+export function isoFromLocalDateTime(date, minutes, timeZone = projectTimeZone()) {
+  const [y, mo, d] = String(date).split('-').map(Number);
+  const tz = timeZone || projectTimeZone();
+  const utcGuess = Date.UTC(y, mo - 1, d, 0, 0, 0) + Number(minutes) * 60000;
+  const off1 = tzOffsetMinutes(utcGuess, tz);
+  const actual = utcGuess - off1 * 60000;
+  const off2 = tzOffsetMinutes(actual, tz);
+  const finalMs = off2 === off1 ? actual : utcGuess - off2 * 60000;
+  return zonedParts(new Date(finalMs), tz).iso;
 }
 
 export function ensureDir(dir) {
@@ -41,6 +106,21 @@ export function ensureDir(dir) {
 }
 
 /** 拒绝写入符号链接目标（不跟随链接），避免写到工作区之外。 */
+const RENAME_RETRY_CODES = new Set(['EPERM', 'EACCES', 'EBUSY', 'EEXIST', 'ENOTEMPTY']);
+function sleepSync(ms) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); }
+export function renameWithRetry(src, dst, { attempts = 10, baseDelayMs = 15 } = {}) {
+  let lastErr = null;
+  for (let i = 0; i < attempts; i++) {
+    try { fs.renameSync(src, dst); return true; }
+    catch (e) {
+      lastErr = e;
+      if (!e || !RENAME_RETRY_CODES.has(e.code)) throw e;
+      sleepSync(Math.min(120, baseDelayMs * (i + 1)));
+    }
+  }
+  throw lastErr;
+}
+
 function assertNotSymlink(file) {
   try {
     const st = fs.lstatSync(file);
@@ -60,7 +140,7 @@ export function writeJsonAtomic(file, value) {
   const tmp = `${file}.tmp-${process.pid}-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`;
   fs.writeFileSync(tmp, JSON.stringify(value, null, 2) + '\n', { encoding: 'utf8', flag: 'wx' });
   assertNotSymlink(file);
-  fs.renameSync(tmp, file);
+  renameWithRetry(tmp, file);
 }
 
 export function writeTextAtomic(file, text) {
@@ -69,7 +149,7 @@ export function writeTextAtomic(file, text) {
   const tmp = `${file}.tmp-${process.pid}-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`;
   fs.writeFileSync(tmp, text, { encoding: 'utf8', flag: 'wx' });
   assertNotSymlink(file);
-  fs.renameSync(tmp, file);
+  renameWithRetry(tmp, file);
 }
 
 /** 递归目录清单哈希：按相对路径排序后对 `rel:sha256` 求整体 sha256。 */
@@ -172,7 +252,7 @@ function writeFileAtomicPlain(file, text) {
   try {
     fs.writeFileSync(tmp, text, { encoding: 'utf8', flag: 'wx' });
     assertNotSymlink(file);
-    fs.renameSync(tmp, file);
+    renameWithRetry(tmp, file);
   } catch (e) {
     try { fs.unlinkSync(tmp); } catch {}
     throw e;
@@ -205,12 +285,12 @@ function acquireGuard(lockFile, timeoutMs = 5000) {
       if (stale) {
         const stalePath = `${guardFile}.stale-${process.pid}-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`;
         try {
-          fs.renameSync(guardFile, stalePath);
+          renameWithRetry(guardFile, stalePath);
           const moved = readRawText(stalePath);
           if (moved === raw) {
             try { fs.unlinkSync(stalePath); } catch {}
           } else {
-            try { if (!fs.existsSync(guardFile)) fs.renameSync(stalePath, guardFile); else fs.unlinkSync(stalePath); } catch {}
+            try { if (!fs.existsSync(guardFile)) renameWithRetry(stalePath, guardFile); else fs.unlinkSync(stalePath); } catch {}
           }
         } catch {}
         continue;
@@ -457,14 +537,14 @@ export function verifySchedulesLock(state) {
   return { ok: true, present: true, version: raw.version, reason: 'ok' };
 }
 
-function assertSchedulesWrite(prev, next) {
+function assertSchedulesWrite(prev, next, { repairSchedulesLock = false } = {}) {
   const hasPrev = prev && Object.prototype.hasOwnProperty.call(prev, 'schedules');
   const hasNext = next && Object.prototype.hasOwnProperty.call(next, 'schedules');
   if (!hasPrev && !hasNext) return;
   const prevSchedules = hasPrev ? prev.schedules : null;
   const nextSchedules = hasNext ? next.schedules : null;
   const prevRaw = prev && prev.schedulesLock;
-  if (prevRaw && typeof prevRaw === 'object' && typeof prevRaw.digest === 'string' && hasPrev &&
+  if (!repairSchedulesLock && prevRaw && typeof prevRaw === 'object' && typeof prevRaw.digest === 'string' && hasPrev &&
       prevRaw.digest !== schedulesDigest(prevSchedules)) {
     throw schedulesLockError('state.json 现有 schedulesLock.digest 与 schedules 不一致（疑似被旧快照篡改），拒绝写入；请先核对调度并重建锁', 'SCHEDULES_LOCK_CORRUPT');
   }
@@ -507,7 +587,7 @@ function assertSchedulesWrite(prev, next) {
   };
 }
 
-function applyStateWrite(workspace, next, { expectRev } = {}) {
+function applyStateWrite(workspace, next, { expectRev, repairSchedulesLock = false } = {}) {
   const file = stateFile(workspace);
   const prev = readJsonSafe(file, null);
   const prevRev = prev && typeof prev.rev === 'number' ? prev.rev : 0;
@@ -516,7 +596,7 @@ function applyStateWrite(workspace, next, { expectRev } = {}) {
     err.code = 'REV_MISMATCH';
     throw err;
   }
-  assertSchedulesWrite(prev, next);
+  assertSchedulesWrite(prev, next, { repairSchedulesLock });
   next.schema = SCHEMA;
   next.rev = prevRev + 1;
   next.updatedAt = next.updatedAt || new Date().toISOString();

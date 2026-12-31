@@ -2,7 +2,7 @@
 // 不依赖任何适配器；所有工作区与日志源由调用方显式传入（或由 CLI 从项目配置注入）。
 import fs from 'node:fs';
 import path from 'node:path';
-import { withStateLock, writeTextAtomic } from './state-io.mjs';
+import { withStateLock, writeTextAtomic, zonedParts, isoFromLocalDateTime, projectTimeZone } from './state-io.mjs';
 
 export { writeTextAtomic };
 
@@ -18,15 +18,9 @@ export const DEFAULT_LOG_SOURCES = [
 
 export function pad2(n) { return String(n).padStart(2, '0'); }
 
-// Asia/Shanghai = UTC+8，无夏令时。
-export function shanghaiParts(input = new Date()) {
-  const d = input instanceof Date ? input : new Date(input);
-  const t = new Date(d.getTime() + 8 * 3600 * 1000);
-  const date = `${t.getUTCFullYear()}-${pad2(t.getUTCMonth() + 1)}-${pad2(t.getUTCDate())}`;
-  const time = `${pad2(t.getUTCHours())}:${pad2(t.getUTCMinutes())}`;
-  const iso = `${date}T${time}:${pad2(t.getUTCSeconds())}+08:00`;
-  const minutes = t.getUTCHours() * 60 + t.getUTCMinutes();
-  return { date, time, iso, minutes };
+// 时区来自项目配置（bin 注入 CARLOS_FLYWHEEL_TIMEZONE），默认 Asia/Shanghai。
+export function shanghaiParts(input = new Date(), timeZone = projectTimeZone()) {
+  return zonedParts(input, timeZone);
 }
 
 export function shanghaiDateOffset(baseDate, days) {
@@ -36,9 +30,8 @@ export function shanghaiDateOffset(baseDate, days) {
   return `${t.getUTCFullYear()}-${pad2(t.getUTCMonth() + 1)}-${pad2(t.getUTCDate())}`;
 }
 
-export function isoFromShanghai(date, minutes) {
-  const hh = pad2(Math.floor(minutes / 60)), mm = pad2(minutes % 60);
-  return `${date}T${hh}:${mm}:00+08:00`;
+export function isoFromShanghai(date, minutes, timeZone = projectTimeZone()) {
+  return isoFromLocalDateTime(date, minutes, timeZone);
 }
 
 export function tomorrow(date) { return shanghaiDateOffset(date, 1); }

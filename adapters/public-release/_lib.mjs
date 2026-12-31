@@ -1,4 +1,5 @@
 // public-release 适配器公共工具：工作区/状态快照/发布计划；通用时间、日志与告警函数复用 core/runtime.mjs。
+// 状态层边界：默认状态读写委托 core/state-io.mjs（写锁/rev CAS/schedules 锁）；本文件仅保留快照指纹兼容包装与发布计划辅助，新代码直接使用 core/state-io。
 // 只读本机日志；所有输出仅含聚合计数、事件类型/代码与时间，不回显用户原文、goal、reason 或凭据。
 import fs from 'node:fs'
 import path from 'node:path'

@@ -44,7 +44,7 @@ function readJson(file, fallback) {
 }
 
 export function shanghaiDate(d = new Date()) {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+  return shanghaiParts(d).date;
 }
 
 export function nextDate(dateStr) {

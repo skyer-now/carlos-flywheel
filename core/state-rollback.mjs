@@ -15,11 +15,12 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_WS = path.resolve(__dirname, '..');
 const argv = process.argv.slice(2);
 const cmd = argv[0];
-let ws = DEFAULT_WS, apply = false, backup = null;
+let ws = DEFAULT_WS, apply = false, backup = null, repairSchedulesLock = false;
 for (let i = 1; i < argv.length; i++) {
   if (argv[i] === '--workspace') ws = argv[++i];
   else if (argv[i] === '--apply') apply = true;
   else if (argv[i] === '--backup') backup = argv[++i];
+  else if (argv[i] === '--repair-schedules-lock') repairSchedulesLock = true;
 }
 ws = path.resolve(ws);
 const backupFile = backup ? path.resolve(backup) : path.join(ws, 'state.v1.bak.json');
@@ -154,11 +155,11 @@ try {
     }
     const at = nowIso();
     const restored = buildRestored(backupData, current, at);
-    writeState(ws, restored, { expectRev: current && typeof current.rev === 'number' ? current.rev : 0 });
+    writeState(ws, restored, { expectRev: current && typeof current.rev === 'number' ? current.rev : 0, repairSchedulesLock });
     return {
       ok: true, restored: true, at, summary: checked.summary, impact: checked.impact,
       lostFields: checked.impact.lostFields, changedFields: checked.impact.changedFields, addedFields: checked.impact.addedFields,
-      schedulesLock: restored.schedulesLock || null, snapshot,
+      schedulesLock: restored.schedulesLock || null, repairSchedulesLock: Boolean(repairSchedulesLock), snapshot,
     };
   });
   console.log(JSON.stringify(result, null, 2));
