@@ -21,18 +21,39 @@ for (let i = 1; i < argv.length; i++) {
 }
 function git(args) { return execFileSync('git', args, { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim(); }
 if (['create', 'remove', 'list'].includes(cmd) && !repo) { console.error('worktree requires --repo or CARLOS_FLYWHEEL_REPO'); process.exit(2); }
-const root = repo ? path.dirname(repo) : null;
+function validateName(name) {
+  if (!name) { console.error('worktree 需要 --name <name>'); process.exit(2); }
+  if (!/^[A-Za-z0-9._-]+$/.test(name) || name === '.' || name === '..') {
+    console.error('worktree 名称非法：仅允许字母、数字、点、下划线与连字符：' + name);
+    process.exit(2);
+  }
+}
+function resolveWorktreePath(name, explicitDir) {
+  if (explicitDir) return path.resolve(explicitDir);
+  // 默认路径放在项目仓库内，避免在仓库外创建目录
+  return path.join(path.resolve(repo), '.worktrees', `carlos-worktree-${name}`);
+}
 if (cmd === 'create') {
-  if (!name) { console.error('create requires --name'); process.exit(2); }
-  const target = dir || path.join(root, `carlos-worktree-${name}`);
-  try { git(['worktree', 'add', '--detach', target, base]); }
-  catch (e) { console.log(JSON.stringify({ ok: false, code: 'WORKTREE_FAILED', message: String(e.message).slice(0, 160) })); process.exit(1); }
+  validateName(name);
+  const target = resolveWorktreePath(name, dir);
+  try {
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    git(['worktree', 'add', '--detach', target, base]);
+  } catch (e) {
+    console.log(JSON.stringify({ ok: false, code: 'WORKTREE_FAILED', message: String(e.message).slice(0, 200) }));
+    process.exit(1);
+  }
   console.log(JSON.stringify({ ok: true, name, path: target, base }, null, 2));
 } else if (cmd === 'remove') {
-  if (!name) { console.error('remove requires --name'); process.exit(2); }
-  const target = dir || path.join(root, `carlos-worktree-${name}`);
-  try { git(['worktree', 'remove', '--force', target]); } catch {}
-  try { git(['worktree', 'prune']); } catch {}
+  validateName(name);
+  const target = resolveWorktreePath(name, dir);
+  try {
+    git(['worktree', 'remove', '--force', target]);
+  } catch (e) {
+    console.log(JSON.stringify({ ok: false, code: 'WORKTREE_REMOVE_FAILED', name, path: target, message: String(e.message).slice(0, 200) }));
+    process.exit(1);
+  }
+  try { git(['worktree', 'prune']); } catch { /* remove 已成功，prune 失败不回滚 */ }
   console.log(JSON.stringify({ ok: true, name, removed: target }, null, 2));
 } else if (cmd === 'list') {
   console.log(JSON.stringify({ ok: true, worktrees: git(['worktree', 'list']).split('\n') }, null, 2));

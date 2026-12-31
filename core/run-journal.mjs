@@ -257,13 +257,18 @@ function cmdFinish(args) {
   saveRun(found.file, run);
   releaseLock(lockFileFor(args.workspace, run.lockType, run.window), run.runId);
   appendJsonl(logFile(args.workspace), { ts: nowIso(), event: 'finish', runId: run.runId, result: run.result, minutes, tokens: totalTokens, cost: totalCost });
-  // 预算自动累计（失败不阻断收尾）
+  // 预算自动累计：失败不吞错，返回明确错误并写审计事件（收尾本身已完成、锁已释放）
+  let budgetError = null;
   try {
     const cb = path.join(__dirname, 'circuit-breaker.mjs');
     execFileSync(process.execPath, [cb, 'record', '--event', 'run', '--minutes', String(minutes), '--cost', String(totalCost), '--workspace', args.workspace], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 15000 });
-  } catch { /* ignore */ }
+  } catch (e) {
+    budgetError = { code: 'CIRCUIT_RECORD_FAILED', message: redactText(String(e.stderr || e.message || e).trim(), 200), exitCode: typeof e.status === 'number' ? e.status : null };
+    appendJsonl(logFile(args.workspace), { ts: nowIso(), event: 'budget-error', runId: run.runId, ...budgetError });
+  }
   summaryRun(args.workspace, run);
-  console.log(JSON.stringify({ ok: true, runId: run.runId, result: run.result, finishedAt: run.finishedAt, minutes, tokens: totalTokens, cost: totalCost }, null, 2));
+  console.log(JSON.stringify({ ok: !budgetError, runId: run.runId, result: run.result, finishedAt: run.finishedAt, minutes, tokens: totalTokens, cost: totalCost, budgetError, ...(budgetError ? { warnings: [budgetError.code] } : {}) }, null, 2));
+  if (budgetError) process.exitCode = 1;
 }
 
 function cmdRecordBuild(args) {

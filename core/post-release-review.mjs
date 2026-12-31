@@ -92,25 +92,35 @@ for (const [version, r] of Object.entries(reviews)) {
 
 const outFile = path.join(args.workspace, 'reviews', `${today}-post-release.json`);
 const mdFile = path.join(args.workspace, 'reviews', `${today}-post-release.md`);
-const out = { ok: true, date: today, generatedAt: nowIso(), results };
+const learningErrors = [];
 if (!args.dryRun) {
-  writeJsonAtomic(outFile, out);
-  const md = [`# 发布后效果复盘 ${today}`, '', `- 生成时间：${nowIso()}`, `- 条目数：${results.length}`, '', '| 版本 | 状态 | 结论 | 说明 |', '|---|---|---|---|', ...results.map((r) => `| ${r.version} | ${r.status || '-'} | ${r.verdict || '-'} | ${String(r.reason || '').replace(/\|/g, '\\|')} |`), '', '> ineffective 已自动写入经验库；pending/inconclusive 次日 07:00 重试；结论供候选池 N 分与周报使用。', ''].join('\n');
-  writeTextAtomic(mdFile, md);
   for (const r of results) {
     if (r.verdict === 'ineffective' && r.version) {
       try {
         execFileSync(process.execPath, [path.join(__dirname, 'learnings.mjs'), 'add', '--type', 'ineffective-change', '--version', String(r.version), '--summary', `发布后复盘 ineffective：${r.reason || ''}`.slice(0, 200), '--evidence', `reviews/${today}-post-release.json`, '--workspace', args.workspace], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 15000 });
-      } catch { /* 不阻断 */ }
+      } catch (e) {
+        learningErrors.push({ version: String(r.version), code: 'LEARNINGS_ADD_FAILED', message: redactText(String(e.stderr || e.message || e).trim(), 200), exitCode: typeof e.status === 'number' ? e.status : null });
+      }
     }
   }
+}
+const out = { ok: learningErrors.length === 0, date: today, generatedAt: nowIso(), results, ...(learningErrors.length ? { learningErrors } : {}) };
+if (!args.dryRun) {
+  writeJsonAtomic(outFile, out);
+  const md = [`# 发布后效果复盘 ${today}`, '', `- 生成时间：${nowIso()}`, `- 条目数：${results.length}`, '', '| 版本 | 状态 | 结论 | 说明 |', '|---|---|---|---|', ...results.map((r) => `| ${r.version} | ${r.status || '-'} | ${r.verdict || '-'} | ${String(r.reason || '').replace(/\|/g, '\\|')} |`), '', '> ineffective 已自动写入经验库；pending/inconclusive 次日 07:00 重试；结论供候选池 N 分与周报使用。', ''].join('\n');
+  writeTextAtomic(mdFile, md);
   try {
     updateState(args.workspace, (s) => {
       s.postRelease = s.postRelease || { lastRunAt: null, reviews: {}, lastConclusions: [] };
       s.postRelease.lastRunAt = nowIso();
       s.postRelease.reviews = { ...(s.postRelease.reviews || {}), ...updates };
       s.postRelease.lastConclusions = results;
+      if (learningErrors.length) s.postRelease.lastLearningErrors = learningErrors;
     });
-  } catch { /* 不阻断 */ }
+  } catch (e) {
+    out.stateUpdateError = { code: 'POST_RELEASE_STATE_FAILED', message: redactText(String(e.message || e), 160) };
+    out.ok = false;
+  }
 }
+if (learningErrors.length) process.exitCode = 1;
 console.log(JSON.stringify({ ...out, file: args.dryRun ? null : outFile, mdFile: args.dryRun ? null : mdFile }, null, 2));

@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { parseArgs, readState, commitState, shanghaiParts } from './_lib.mjs'
+import { runNpm } from '../../core/npm-runner.mjs'
 
 const args = parseArgs()
 const now = args.now ? new Date(args.now) : new Date()
@@ -120,7 +121,8 @@ let npmVersion = null
 let npmReachable = false
 let npmError = null
 try {
-  const r = spawnSync(`npm view ${npmPackage}` + (/^\d+\.\d+\.\d+$/.test(String(version)) ? '@' + version : '') + ' version', { cwd: repo, encoding: 'utf8', shell: true, timeout: 20000, windowsHide: true })
+  const spec = npmPackage + (/^\d+\.\d+\.\d+$/.test(String(version)) ? '@' + version : '')
+  const r = runNpm(['view', spec, 'version'], { cwd: repo, encoding: 'utf8', timeout: 20000, windowsHide: true })
   if (r.status === 0 && r.stdout) { npmVersion = r.stdout.trim().split(/\s+/).pop(); npmReachable = true }
   else { npmError = (r.stderr || r.stdout || 'npm view 失败').trim().slice(0, 200); npmReachable = r.status !== null && !/ENOTFOUND|ETIMEDOUT|ECONNREFUSED|EAI_AGAIN/i.test(r.stderr || '') }
 } catch (e) { npmError = String(e.message || e).slice(0, 200) }

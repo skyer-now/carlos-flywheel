@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 // Carlos Flywheel: migrate a Hub-style project workspace to the separated Flywheel data home.
 // Default is dry-run; --apply copies workspace, rewrites RUNBOOK paths/commands/env names, and writes project config.
-// Does not delete the old workspace/project; backups dest if it already exists and --force is passed.
+// Does not delete the old workspace/project; --force backs up destination then merges source workspace into destination
+// (files only in destination remain) and rolls back on failure; report file is always written.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { renameWithRetry } from '../core/state-io.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const RESOURCE_ROOT = path.resolve(__dirname, '..');
@@ -24,7 +26,8 @@ function parseArgs(argv) {
     else if (a === '--force') out.force = true;
     else if (a === '--json') out.json = true;
     else if (a === '--help' || a === '-h') {
-      console.log('Usage: node scripts/migrate-to-flywheel.mjs --from <oldHubRoot> [--project <id>] [--data-home <dir>] [--schedule-export <schedules.json>] [--prompt-out <file>] [--apply] [--force] [--json]');
+      console.log('Usage: node scripts/migrate-to-flywheel.mjs --from <oldHubRoot> --project <id> [--data-home <dir>] [--schedule-export <schedules.json>] [--prompt-out <file>] [--apply] [--force] [--json]');
+      console.log('--apply 始终写迁移报告；--force 先备份目标再把源工作区合并复制到目标（目标中源不存在的文件保留），失败自动回滚。');
       process.exit(0);
     } else { console.error('Unknown argument: ' + a); process.exit(2); }
   }
@@ -101,7 +104,7 @@ function writeJsonFileAtomic(file, value) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const tmp = file + '.tmp-' + process.pid + '-' + Date.now();
   fs.writeFileSync(tmp, JSON.stringify(value, null, 2) + '\n', 'utf8');
-  fs.renameSync(tmp, file);
+  renameWithRetry(tmp, file);
 }
 
 const runbookPath = path.join(oldWorkspace, 'RUNBOOK.md');

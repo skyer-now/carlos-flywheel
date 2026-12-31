@@ -3,7 +3,16 @@
 // 输出与 state 只记录会话/消息定位、固定信号与评分，不写入用户原文、标题、凭据或本机私有路径。
 import fs from 'node:fs'
 import path from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
+import { createRequire } from 'node:module'
+const require = createRequire(import.meta.url)
+function loadSqliteDatabase() {
+  try { return require('node:sqlite').DatabaseSync }
+  catch {
+    const err = new Error('node_sqlite_unavailable：scan-pending-plans 为可选适配器，需要 Node.js >=22.5（node:sqlite）；核心 CLI 不依赖 sqlite')
+    err.code = 'NODE_SQLITE_UNAVAILABLE'
+    throw err
+  }
+}
 import {
   parseArgs, readState, writeState, shanghaiParts, shanghaiDateOffset, ensureDir, RESEARCH_DIR, writeTextAtomic,
 } from './_lib.mjs'

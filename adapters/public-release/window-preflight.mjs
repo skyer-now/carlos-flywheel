@@ -6,6 +6,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { runNpm } from '../../core/npm-runner.mjs'
 import {
   parseArgs, readState, writeState, shanghaiParts, buildTodayPlan, rescheduleTodayPlan,
   addPlanSlot, parsePlanIso, readPureSubmitWindows, tomorrow, writeTextAtomic,
@@ -174,8 +175,8 @@ function evaluatePreflight({ state, repo, now, windowKeyArg, online }) {
     } else remoteError = (ls.err || 'git ls-remote 失败').slice(0, 200)
 
     const npmName = args.npmPackage || process.env.CARLOS_FLYWHEEL_NPM_PACKAGE || packageNameIn(repo)
-    const npm = npmName ? spawnSync('npm', ['view', `${npmName}@${preparedVersion}`, 'version'], {
-      cwd: repo, encoding: 'utf8', shell: true, timeout: 20000, windowsHide: true,
+    const npm = npmName ? runNpm(['view', `${npmName}@${preparedVersion}`, 'version'], {
+      cwd: repo, encoding: 'utf8', timeout: 20000, windowsHide: true,
     }) : { status: null, stdout: '', stderr: '缺少 npm 包名' }
     const out = (npm.stdout || '').trim()
     const err = (npm.stderr || '').trim()
