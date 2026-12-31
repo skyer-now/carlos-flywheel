@@ -45,7 +45,7 @@ test('公开仓库导出：生成干净目录，拒绝非空覆盖，导出树�
     assert.equal(fs.existsSync(path.join(outDir, 'NOTICE')), true);
     assert.equal(fs.existsSync(path.join(outDir, '.githooks', 'pre-push')), true);
     assert.equal(fs.existsSync(path.join(outDir, '.github', 'workflows', 'privacy.yml')), true);
-    for (const forbidden of ['workspaces', 'backups', 'current.md', 'projects', 'docs/carlos-flow-public-migration.md', 'docs/public-cutover-prompts.json']) {
+    for (const forbidden of ['workspaces', 'backups', 'current.md', 'projects', 'docs/public-cutover-prompts.json']) {
       assert.equal(fs.existsSync(path.join(outDir, forbidden)), false, '公开导出不应包含 ' + forbidden);
     }
     const check = spawnSync(process.execPath, [path.join(outDir, 'scripts', 'check-public-release.mjs'), '--root', outDir], { cwd: outDir, encoding: 'utf8', windowsHide: true, timeout: 30000 });

@@ -56,7 +56,7 @@ function scanFile(base, rel) {
   const buf = fs.readFileSync(abs);
   if (!isText(buf)) return;
   const text = buf.toString('utf8');
-  const hits = scanContent(text);
+  const hits = scanContent(text, null, { file: relNorm });
   if (hits.length) errors.push(`敏感内容命中 ${relNorm}: ${hits.join(', ')}`);
   scanned.push(relNorm);
 }
