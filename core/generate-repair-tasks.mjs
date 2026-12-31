@@ -7,7 +7,7 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import {
   parseArgs, readState, writeState, WORKSPACE, LOG_HOME, TASKS_DIR, shanghaiParts, shanghaiDateOffset,
-  ALERT_CATALOG, ensureDir, tomorrow,
+  ALERT_CATALOG, ensureDir, tomorrow, writeTextAtomic,
 } from '../adapters/public-release/_lib.mjs'
 import { verifyRequirement } from '../adapters/public-release/_evidence.mjs'
 import { updateState as updateHubState } from './state-io.mjs'
@@ -39,10 +39,7 @@ function triageRedact(text, maxLen = 800) {
 }
 
 function triageWrite(file, content) {
-  fs.mkdirSync(path.dirname(file), { recursive: true })
-  const tmp = `${file}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`
-  fs.writeFileSync(tmp, content, 'utf8')
-  fs.renameSync(tmp, file)
+  writeTextAtomic(file, content)
 }
 
 function classifyTriage(source, rawText) {
@@ -168,7 +165,7 @@ if (args.triage) {
   }
 }
 const stateFile = path.join(workspace, 'state.json')
-const state = JSON.parse(fs.readFileSync(stateFile, 'utf8'))
+const state = readState(stateFile)
 const tasksDir = path.join(workspace, 'tasks')
 const indexFile = path.join(tasksDir, 'index.md')
 
@@ -302,7 +299,7 @@ for (const req of active) {
     req.taskVerifiedAt = verification.checkedAt
     // 修订号变化后重新渲染，保证任务卡内修订号与 state 一致
     const finalContent = renderTask(req, verification)
-    if (!dryRun) { ensureDir(tasksDir); fs.writeFileSync(taskFile, finalContent) }
+    if (!dryRun) { writeTextAtomic(taskFile, finalContent) }
     changed++
   } else {
     unchanged++
@@ -331,11 +328,11 @@ if (pendingAll.length && !dryRun) {
     `生成时间：${generatedAt}`,
     '',
   ].join('\n')
-  fs.writeFileSync(indexFile, indexContent)
+  writeTextAtomic(indexFile, indexContent)
   indexWritten = true
 }
 
-if (stateChanged && !dryRun) writeState(state)
+if (stateChanged && !dryRun) writeState(state, stateFile)
 
 const output = {
   ok: true,

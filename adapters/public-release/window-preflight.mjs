@@ -8,7 +8,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   parseArgs, readState, writeState, shanghaiParts, buildTodayPlan, rescheduleTodayPlan,
-  addPlanSlot, parsePlanIso, readPureSubmitWindows, tomorrow,
+  addPlanSlot, parsePlanIso, readPureSubmitWindows, tomorrow, writeTextAtomic,
 } from './_lib.mjs'
 
 const SCRIPT = fileURLToPath(import.meta.url)
@@ -334,7 +334,7 @@ function runSelfTest() {
   const cases = []
   let allOk = true
   const runGit = (repo, gitArgs) => spawnSync('git', gitArgs, { cwd: repo, encoding: 'utf8', windowsHide: true })
-  const write = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text) }
+  const write = (file, text) => writeTextAtomic(file, text)
 
   function createFixture(name, { notesVersion = version, changelogVersion = version, todayPlan = null, pureSubmitWindows = null } = {}) {
     const root = path.join(base, name)

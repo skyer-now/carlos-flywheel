@@ -93,6 +93,18 @@ const addedInWindow = openReqs.filter((r) => (Date.parse(r.addedAt) || 0) >= cut
 const doneInWindow = (state.requirements && Array.isArray(state.requirements.history) ? state.requirements.history : []).filter((r) => (Date.parse(r.resolvedAt || r.doneAt || r.updatedAt) || 0) >= cutoffMs).length;
 const queue = { open: openReqs.length, addedInWindow, doneInWindow, oldestAgeDays: reqAges.reduce((m, r) => (r.ageDays != null && r.ageDays > m ? r.ageDays : m), 0), starvingThresholdDays: STARVE_DAYS, starving: starving.slice(0, 10) };
 
+// 发布后效果复盘汇总
+const postReviews = state.postRelease && state.postRelease.reviews && typeof state.postRelease.reviews === 'object' ? state.postRelease.reviews : {};
+const postRelease = { total: 0, effective: 0, ineffective: 0, inconclusive: 0, pending: 0, recent: [] };
+for (const [version, r] of Object.entries(postReviews)) {
+  postRelease.total++;
+  const v = r && r.postReview && r.postReview.verdict;
+  if (r && r.status === 'pending' && !v) postRelease.pending++;
+  else if (v && postRelease[v] !== undefined) postRelease[v]++;
+  else postRelease.inconclusive++;
+  if (postRelease.recent.length < 5) postRelease.recent.push({ version, verdict: v || (r && r.status === 'pending' ? 'pending' : 'inconclusive'), reason: r && r.postReview ? r.postReview.reason || null : null });
+}
+
 // 报告数
 let reportCount = 0;
 if (fs.existsSync(reportsDir)) reportCount = fs.readdirSync(reportsDir).filter((f) => f.endsWith('.md')).length;
@@ -104,6 +116,7 @@ const summary = {
   candidateHitRate: { preparedTotal, approved, rate: candidateHitRate },
   cost: { totalCost, totalTokens, events: costEvents.length, note: costEvents.length ? '' : 'runs.jsonl 无 cost/tokens 字段时返回 null' },
   learnings: { total: learnings.length, byType, open: learnings.filter((l) => l.status === 'open').length, ineffective, rejectReasons },
+  postRelease,
   reports: { total: reportCount },
   queue,
   boundary: '本地聚合；不联网、不上报、不输出用户原文/凭据',
@@ -119,6 +132,7 @@ const md = [
   `- 驳回原因：${rejectReasons.length ? rejectReasons.join('；') : '无 market-rejection 记录'}`,
   `- 成本/token：${totalCost == null ? 'N/A（runs.jsonl 未记录）' : totalCost + ' / ' + totalTokens}`,
   `- 无效改动记录：${ineffective} 条`,
+  `- 发布后复盘：${postRelease.total} 条（effective ${postRelease.effective} / ineffective ${postRelease.ineffective} / inconclusive ${postRelease.inconclusive} / pending ${postRelease.pending}）`,
   `- 报告文件：${reportCount} 份`,
   `- 需求队列：未完成 ${queue.open}；窗口内新增 ${addedInWindow} / 完成 ${doneInWindow}；最久等待 ${queue.oldestAgeDays} 天；超过 ${STARVE_DAYS} 天未处理 ${starving.length} 条`,
   '', '## 下一步建议', '',

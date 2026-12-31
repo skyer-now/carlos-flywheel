@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import {
   parseArgs, readState, writeState, shanghaiParts, shanghaiDateOffset, logPath, readJsonl,
-  frictionSignature, LOG_SOURCES, LOG_HOME, RESEARCH_DIR, ensureDir,
+  frictionSignature, LOG_SOURCES, LOG_HOME, RESEARCH_DIR, ensureDir, writeTextAtomic,
 } from '../adapters/public-release/_lib.mjs'
 import { isTestNoiseEvent } from './log-noise.mjs'
 
@@ -143,12 +143,12 @@ const logReview = {
 }
 
 if (!args.dryRun) {
-  ensureDir(RESEARCH_DIR)
-  fs.writeFileSync(autoFile, lines.join('\n'))
   state.daily = state.daily || {}
   state.daily[today] = state.daily[today] || { researchDone: false, releases: [], notes: '' }
   state.daily[today].logReview = logReview
   writeState(state)
+  ensureDir(RESEARCH_DIR)
+  writeTextAtomic(autoFile, lines.join('\n'))
 }
 
 process.stdout.write(JSON.stringify({

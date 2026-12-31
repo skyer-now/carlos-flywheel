@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
- * Carlos Flow 专版自动开发｜窗口运行锁与步骤检查点（P0-1）
+ * 自动开发｜窗口运行锁与步骤检查点（P0-1）
  *
  * 用法：
- *   node scripts/run-journal.mjs start --lock submit|prepare --window 02:00 [--date YYYY-MM-DD] [--ttl-minutes N] [--workspace DIR]
+ *   node core/run-journal.mjs start --lock submit|prepare|summary|node --window 02:00|0930|1100|1700|2200 [--date YYYY-MM-DD] [--ttl-minutes N] [--workspace DIR]
  *   node scripts/run-journal.mjs heartbeat --run <runId> [--extend-minutes N]
  *   node scripts/run-journal.mjs step --run <runId> --name <step> --status running|ok|failed|skipped [--detail text] [--extend-minutes N]
  *   node scripts/run-journal.mjs submit-begin --run <runId> --prepared-id <id> --version <ver> [--sha256 <sha>]
@@ -14,6 +14,7 @@
  *   node scripts/run-journal.mjs status --run <runId>|--latest [--date YYYY-MM-DD]
  *   node scripts/run-journal.mjs list [--date YYYY-MM-DD]
  *   node scripts/run-journal.mjs unlock --run <runId> --force --reason <text>
+ *   node scripts/run-journal.mjs recover [--apply]  # 清理过期运行锁（默认 dry-run）
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -31,11 +32,12 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_WORKSPACE = path.resolve(__dirname, '..');
 const FINISH_RESULTS = new Set(['approved', 'rejected', 'skipped', 'failed', 'needs_attention', 'env_error']);
 const STEP_NAMES = new Set(['preflight', 'plan-scan', 'sentinel', 'prepare', 'submit', 'submit-begin', 'await-result', 'record', 'report', 'prepare-next', 'research', 'implement', 'test', 'build', 'install', 'commit', 'finish', 'verify-release', 'summary', 'other']);
-const LOCK_TYPES = new Set(['submit', 'prepare']);
+const LOCK_TYPES = new Set(['submit', 'prepare', 'node', 'summary']);
+const NODE_SLOTS = new Set(['0930', '1100', '1700', '2200']);
 function isValidLockType(v) { return typeof v === 'string' && (/^(submit|prepare|node|summary|research|release)$/.test(v) || /^[a-z][a-z0-9-]{0,30}$/.test(v)); }
 
 function parseArgs(argv) {
-  const out = { _: [], workspace: DEFAULT_WORKSPACE, repo: process.env.CARLOS_FLYWHEEL_REPO || null, date: null, window: null, lock: null, run: null, name: null, status: null, detail: null, ttlMinutes: null, extendMinutes: null, preparedId: null, version: null, sha256: null, submissionId: null, releaseId: null, outcome: null, result: null, report: null, latest: false, force: false, reason: null, tokens: null, cost: null, minutes: null, note: null, buildDir: null, installDir: null };
+  const out = { _: [], workspace: DEFAULT_WORKSPACE, repo: process.env.CARLOS_HUB_REPO || process.env.CARLOS_FLYWHEEL_REPO || null, date: null, window: null, lock: null, run: null, name: null, status: null, detail: null, ttlMinutes: null, extendMinutes: null, preparedId: null, version: null, sha256: null, submissionId: null, releaseId: null, outcome: null, result: null, report: null, latest: false, force: false, apply: false, reason: null, tokens: null, cost: null, minutes: null, note: null, buildDir: null, installDir: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (!a.startsWith('-')) { out._.push(a); continue; }
@@ -62,6 +64,7 @@ function parseArgs(argv) {
     else if (a === '--report') out.report = argv[++i];
     else if (a === '--latest') out.latest = true;
     else if (a === '--force') out.force = true;
+    else if (a === '--apply') out.apply = true;
     else if (a === '--reason') out.reason = argv[++i];
     else if (a === '--tokens') out.tokens = Number(argv[++i]);
     else if (a === '--cost') out.cost = Number(argv[++i]);
@@ -75,7 +78,14 @@ function parseArgs(argv) {
 
 function runsDir(ws) { return path.join(ws, 'runs'); }
 function runFile(ws, date, runId) { return path.join(runsDir(ws), date, `${runId}.json`); }
-function lockFileFor(ws, lockType) { return path.join(runsDir(ws), `.lock.${lockType}`); }
+function normalizeNodeSlot(window) {
+  const slot = String(window || '').replace(':', '');
+  return NODE_SLOTS.has(slot) ? slot : null;
+}
+function lockFileFor(ws, lockType, window) {
+  if (lockType === 'node') return path.join(runsDir(ws), `.lock.node-${normalizeNodeSlot(window) || String(window || '').replace(':', '')}`);
+  return path.join(runsDir(ws), `.lock.${lockType}`);
+}
 function logFile(ws) { return path.join(ws, 'runs.jsonl'); }
 
 function findRun(ws, runId, date) {
@@ -132,9 +142,14 @@ function cmdStart(args) {
   const date = args.date || shanghaiDate();
   if (!isValidLockType(args.lock)) { console.error('start requires --lock <submit|prepare|summary|node|...>'); process.exit(2); }
   if (!args.window) { console.error('start requires --window HH:mm'); process.exit(2); }
+  if (args.lock === 'node') {
+    const slot = normalizeNodeSlot(args.window);
+    if (!slot) { console.error('node lock requires --window <0930|1100|1700|2200>'); process.exit(2); }
+    args.window = slot;
+  }
   const ttl = Number.isFinite(args.ttlMinutes) && args.ttlMinutes > 0 ? args.ttlMinutes : (args.lock === 'submit' ? 20 : 240);
   const runId = args.run || `${date}-${String(args.window).replace(':', '')}-${crypto.randomBytes(3).toString('hex')}`;
-  const lf = lockFileFor(args.workspace, args.lock);
+  const lf = lockFileFor(args.workspace, args.lock, args.window);
   let lock;
   try {
     lock = acquireFileLock(lf, { runId, lockType: args.lock, window: args.window, sessionId: process.env.CINDY_SESSION_ID || null, host: process.env.COMPUTERNAME || process.env.HOSTNAME || 'unknown' }, ttl);
@@ -146,7 +161,7 @@ function cmdStart(args) {
     throw e;
   }
   const file = runFile(args.workspace, date, runId);
-  const run = { schema: 1, runId, date, window: args.window, lockType: args.lock, startedAt: nowIso(), updatedAt: nowIso(), status: 'running', steps: [], pendingSubmit: null, result: null, report: null };
+  const run = { schema: 1, runId, date, window: args.window, lockType: args.lock, repo: args.repo || null, startedAt: nowIso(), updatedAt: nowIso(), status: 'running', steps: [], pendingSubmit: null, result: null, report: null };
   ensureDir(path.dirname(file));
   writeJsonAtomic(file, run);
   appendJsonl(logFile(args.workspace), { ts: nowIso(), event: 'start', runId, date, window: args.window, lockType: args.lock, expiresAt: lock.expiresAt });
@@ -159,7 +174,7 @@ function cmdHeartbeat(args) {
   const found = findRun(args.workspace, args.run, args.date);
   if (!found || !found.run) { console.log(JSON.stringify({ ok: false, code: 'RUN_NOT_FOUND', runId: args.run })); process.exit(1); }
   const run = found.run;
-  const lf = lockFileFor(args.workspace, run.lockType);
+  const lf = lockFileFor(args.workspace, run.lockType, run.window);
   const updated = refreshLock(lf, run.runId, Number.isFinite(args.extendMinutes) && args.extendMinutes > 0 ? args.extendMinutes : 0);
   saveRun(found.file, run);
   appendJsonl(logFile(args.workspace), { ts: nowIso(), event: 'heartbeat', runId: run.runId, expiresAt: updated && updated.expiresAt });
@@ -183,7 +198,7 @@ function cmdStep(args) {
     step.durationMs = Math.max(0, now - (parseTimeMs(step.startedAt) || now));
   }
   if (args.detail) step.detail = redactText(args.detail, 120);
-  if (Number.isFinite(args.extendMinutes) && args.extendMinutes > 0) refreshLock(lockFileFor(args.workspace, run.lockType), run.runId, args.extendMinutes);
+  if (Number.isFinite(args.extendMinutes) && args.extendMinutes > 0) refreshLock(lockFileFor(args.workspace, run.lockType, run.window), run.runId, args.extendMinutes);
   saveRun(found.file, run);
   appendJsonl(logFile(args.workspace), { ts: nowIso(), event: 'step', runId: run.runId, name: step.name, status: step.status, durationMs: step.durationMs || null });
   console.log(JSON.stringify({ ok: true, runId: run.runId, step }, null, 2));
@@ -240,7 +255,7 @@ function cmdFinish(args) {
   const totalCost = Array.isArray(run.costs) ? Number(run.costs.reduce((a, x) => a + (Number(x.cost) || 0), 0).toFixed(4)) : 0;
   const totalTokens = Array.isArray(run.costs) ? run.costs.reduce((a, x) => a + (Number(x.tokens) || 0), 0) : 0;
   saveRun(found.file, run);
-  releaseLock(lockFileFor(args.workspace, run.lockType), run.runId);
+  releaseLock(lockFileFor(args.workspace, run.lockType, run.window), run.runId);
   appendJsonl(logFile(args.workspace), { ts: nowIso(), event: 'finish', runId: run.runId, result: run.result, minutes, tokens: totalTokens, cost: totalCost });
   // 预算自动累计（失败不阻断收尾）
   try {
@@ -253,8 +268,12 @@ function cmdFinish(args) {
 
 function cmdRecordBuild(args) {
   if (!args.version) { console.error('record-build requires --version <ver>'); process.exit(2); }
-  const buildDir = args.buildDir || (args.repo ? path.join(args.repo, '.plugin-build', 'carlos-flow') : null);
-  if (!buildDir) { console.error('record-build requires --build-dir or --repo'); process.exit(2); }
+  const repo = args.repo || process.env.CARLOS_HUB_REPO || process.env.CARLOS_FLYWHEEL_REPO || null;
+  if (!args.buildDir && !repo) {
+    console.log(JSON.stringify({ ok: false, code: 'REPO_REQUIRED', message: 'record-build requires --build-dir or --repo（或 CARLOS_HUB_REPO）；不再回落专版路径' }, null, 2));
+    process.exit(2);
+  }
+  const buildDir = args.buildDir || path.join(repo, '.plugin-build', 'carlos-flow');
   const installDir = args.installDir || resolveInstallDir();
   const bm = computeDirManifest(buildDir);
   if (!bm.ok) { console.log(JSON.stringify({ ok: false, code: 'BUILD_DIR_MISSING', dir: buildDir })); process.exit(1); }
@@ -265,7 +284,7 @@ function cmdRecordBuild(args) {
   }
   updateState(args.workspace, (s) => {
     if (!s.prepared || String(s.prepared.version) !== String(args.version)) throw new Error('prepared version mismatch');
-    s.prepared.buildInfo = { ...(s.prepared.buildInfo || {}), files: bm.files, manifestHash: bm.hash };
+    s.prepared.buildInfo = { ...(s.prepared.buildInfo || {}), files: bm.files, manifestHash: bm.hash, repo: repo || null };
     if (cmp) s.prepared.buildInfo.installMatch = cmp.ok;
     if (installVer) s.prepared.buildInfo.installVersion = installVer;
   });
@@ -276,7 +295,7 @@ function cmdStatus(args) {
   const found = args.run ? findRun(args.workspace, args.run, args.date) : latestRun(args.workspace, args.date);
   if (!found || !found.run) { console.log(JSON.stringify({ ok: false, code: 'RUN_NOT_FOUND' }, null, 2)); process.exit(1); }
   const run = found.run;
-  const lock = readLock(lockFileFor(args.workspace, run.lockType));
+  const lock = readLock(lockFileFor(args.workspace, run.lockType, run.window));
   const nextStep = run.status === 'running' ? (run.pendingSubmit ? 'await-result' : 'continue') : 'none';
   console.log(JSON.stringify({ ok: true, file: found.file, run, lock, nextStep }, null, 2));
 }
@@ -298,12 +317,40 @@ function cmdList(args) {
   console.log(JSON.stringify({ ok: true, runs: out }, null, 2));
 }
 
+function cmdRecover(args) {
+  const dir = runsDir(args.workspace);
+  const expired = [];
+  const active = [];
+  const invalid = [];
+  if (fs.existsSync(dir)) {
+    for (const f of fs.readdirSync(dir).filter((x) => /^\.lock\.[a-z0-9-]+$/.test(x)).sort()) {
+      const file = path.join(dir, f);
+      const holder = readJsonSafe(file, null);
+      const exp = holder && typeof holder.expiresAt === 'string' ? Date.parse(holder.expiresAt) : NaN;
+      if (!holder || !Number.isFinite(exp)) { invalid.push({ file: f, holder }); continue; }
+      if (exp > Date.now()) { active.push({ file: f, runId: holder.runId || null, expiresAt: holder.expiresAt }); continue; }
+      expired.push({ file: f, runId: holder.runId || null, lockType: holder.lockType || f.replace(/^\.lock\./, ''), expiresAt: holder.expiresAt });
+    }
+  }
+  let recovered = 0;
+  if (args.apply) {
+    for (const item of expired) {
+      const lf = path.join(dir, item.file);
+      if (releaseLock(lf, item.runId || undefined)) {
+        recovered++;
+        appendJsonl(logFile(args.workspace), { ts: nowIso(), event: 'recover', runId: item.runId || null, lockType: item.lockType, expiresAt: item.expiresAt, file: item.file, reason: 'expired_lock' });
+      }
+    }
+  }
+  console.log(JSON.stringify({ ok: true, dryRun: !args.apply, expired, active, invalid, recovered: args.apply ? recovered : 0 }, null, 2));
+}
+
 function cmdUnlock(args) {
   if (!args.run || !args.reason) { console.error('unlock requires --run --reason'); process.exit(2); }
   const found = findRun(args.workspace, args.run, args.date);
   if (!found || !found.run) { console.log(JSON.stringify({ ok: false, code: 'RUN_NOT_FOUND' })); process.exit(1); }
   const run = found.run;
-  const lf = lockFileFor(args.workspace, run.lockType);
+  const lf = lockFileFor(args.workspace, run.lockType, run.window);
   const holder = readLock(lf);
   const expired = !holder || (parseTimeMs(holder.expiresAt) || 0) <= Date.now();
   if (!expired && !args.force) { console.log(JSON.stringify({ ok: false, code: 'LOCK_NOT_EXPIRED', holder }, null, 2)); process.exit(1); }
@@ -326,6 +373,7 @@ try {
   else if (cmd === 'status') cmdStatus(args);
   else if (cmd === 'list') cmdList(args);
   else if (cmd === 'unlock') cmdUnlock(args);
+  else if (cmd === 'recover') cmdRecover(args);
   else { console.error('Unknown command. Use start|heartbeat|step|submit-begin|submit-result|cost|record-build|finish|status|list|unlock'); process.exit(2); }
 } catch (e) {
   console.log(JSON.stringify({ ok: false, code: e.code || 'ERROR', message: redactText(e.message, 160) }, null, 2));

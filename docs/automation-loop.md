@@ -11,11 +11,12 @@ Carlos Flywheel 本身**不提供常驻调度器**。它提供项目配置、状
 ```text
 在项目 <project-id> 执行 Carlos Flywheel 准备节点：
 1. carlos-flywheel verify --project <project-id>（失败先自愈一次，仍失败停止并写报告）
-2. carlos-flywheel learn list --project <project-id> --status open
-3. carlos-flywheel task list --project <project-id>
-4. 查看项目真实仓库与近期变更，把值得做的可验证事项用 carlos-flywheel task add 入队（不编造证据）
-5. carlos-flywheel journal start --project <project-id> --lock summary --window 09:30 --ttl-minutes 90
-6. 结束前用 carlos-flywheel journal finish --run <runId> --result skipped 释放锁，并汇报证据与下一步
+2. carlos-flywheel doctor --project <project-id> 与 carlos-flywheel overview --project <project-id>
+3. carlos-flywheel learn list --project <project-id> --status open
+4. carlos-flywheel task list --project <project-id>
+5. 查看项目真实仓库与近期变更，把值得做的可验证事项用 carlos-flywheel task add 入队（不编造证据）
+6. carlos-flywheel journal start --project <project-id> --lock summary --window 09:30 --ttl-minutes 90
+7. 结束前用 carlos-flywheel journal finish --run <runId> --result skipped 释放锁，并汇报证据与下一步
 ```
 
 ### 11:00 / 17:00 开发与验证节点
@@ -38,11 +39,11 @@ Carlos Flywheel 本身**不提供常驻调度器**。它提供项目配置、状
 ```text
 在项目 <project-id> 执行 Carlos Flywheel 当日收尾：
 1. carlos-flywheel verify --project <project-id>
-2. carlos-flywheel task list --project <project-id> 与 carlos-flywheel learn list --project <project-id> --status open
+2. carlos-flywheel overview --project <project-id> 与 carlos-flywheel task/learn list
 3. carlos-flywheel journal start --project <project-id> --lock summary --window 22:00 --ttl-minutes 90
 4. carlos-flywheel weekly-health --project <project-id>
 5. 汇总今日验证结果、未完成事项与明日候选；不编造未运行的结果
-6. carlos-flywheel journal finish --run <runId> --result skipped，释放运行锁
+6. carlos-flywheel journal finish --run <runId> --result skipped，释放运行锁；如发现过期锁先 `carlos-flywheel journal recover --project <project-id>` 预览再 `--apply`
 ```
 
 ## 宿主接入方式

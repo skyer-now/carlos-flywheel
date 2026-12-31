@@ -6,7 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import {
-  parseArgs, readState, writeState, shanghaiParts, shanghaiDateOffset, ensureDir, RESEARCH_DIR,
+  parseArgs, readState, writeState, shanghaiParts, shanghaiDateOffset, ensureDir, RESEARCH_DIR, writeTextAtomic,
 } from './_lib.mjs'
 
 const args = parseArgs()
@@ -548,10 +548,11 @@ function main() {
 
   if (!dryRun) {
     ensureDir(RESEARCH_DIR)
-    fs.writeFileSync(reportPath, renderReport({ date: today, node, at, scope, counts, candidates, triaged, error }))
+    const reportContent = renderReport({ date: today, node, at, scope, counts, candidates, triaged, error })
     writeNodeRecord({
       at, date: today, node, ok: !error, ...scope, scannedSessions: scope.mainSessions + scope.sideSessions, ...counts, reportFile: reportRel, error,
     })
+    writeTextAtomic(reportPath, reportContent)
   }
   process.stdout.write(JSON.stringify(result, null, 2) + '\n')
 }

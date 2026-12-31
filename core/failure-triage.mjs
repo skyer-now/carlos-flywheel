@@ -86,7 +86,7 @@ if (autoApproved) {
     const section = '## 自动审批失败分诊（自动下发）';
     if (!b.includes(section)) b = b.trimEnd() + '\n\n' + section + '\n';
     b += `- [ ] **${hit.id}** \`${record.id}\`（${source}，${record.date}）：${hit.next}；任务卡 \`tasks/triage-${record.id}.md\`，${hit.id === 'unknown' ? '自动审批并进入诊断/交叉复核队列' : '自动审批并进入修复队列'}。\n`;
-    fs.writeFileSync(backlogFile, b);
+    writeTextAtomic(backlogFile, b);
   }
 }
 const triageRel = `reviews/triage-${record.date}-${id}.json`;

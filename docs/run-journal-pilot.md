@@ -17,6 +17,10 @@ node node <path-to-carlos-flywheel>/bin/carlos-flywheel.mjs journal step --proje
 node node <path-to-carlos-flywheel>/bin/carlos-flywheel.mjs journal finish --project <project-id> --run <runId> --result skipped --report reports/YYYY-MM-DD-2200-report.md
 ```
 
+## 过期锁清理
+
+`carlos-flywheel journal recover --project <project-id>` 默认只列出过期锁；确认后加 `--apply` 仅释放已过期锁并写入 `runs.jsonl` 审计事件，不删除活跃锁。
+
 ## 影子规则（试点期不阻断）
 
 - `journal start` 若返回 `LOCK_HELD`：在 22:00 报告记录“锁被占用 + holder”，**继续**完成原有收尾流程，不把该错误当作停止条件。

@@ -102,6 +102,20 @@ test('Flywheel 共享内核：项目配置 + 学习/任务/运行记录/告警�
     assert.equal(fs.existsSync(path.join(ws, 'runs', '.lock.prepare')), false);
     assert.ok(fs.existsSync(path.join(ws, 'runs.jsonl')));
 
+    const n1 = run(['journal', 'start', '--project', 'demo', '--lock', 'node', '--window', '0930', '--date', today], env);
+    assert.equal(n1.code, 0, n1.stderr || n1.stdout);
+    assert.equal(n1.json.ok, true);
+    assert.equal(path.basename(n1.json.lockFile), '.lock.node-0930');
+    assert.equal(JSON.parse(fs.readFileSync(n1.json.runFile, 'utf8')).repo, repo);
+    const n2 = run(['journal', 'start', '--project', 'demo', '--lock', 'node', '--window', '0930', '--date', today], env);
+    assert.equal(n2.code, 3);
+    assert.equal(n2.json.code, 'LOCK_HELD');
+    assert.equal(n2.json.holder.runId, n1.json.runId);
+    const n3 = run(['journal', 'finish', '--project', 'demo', '--run', n1.json.runId, '--result', 'approved'], env);
+    assert.equal(n3.code, 0, n3.stderr || n3.stdout);
+    assert.equal(n3.json.ok, true);
+    assert.equal(fs.existsSync(path.join(ws, 'runs', '.lock.node-0930')), false);
+
     const a1 = run(['alert', 'raise', '--project', 'demo', '--level', 'P1', '--code', 'HUB_SMOKE', '--message', 'Flywheel 冒烟告警'], env);
     assert.equal(a1.json.ok, true);
     const a2 = run(['alert', 'list', '--project', 'demo', '--open'], env);

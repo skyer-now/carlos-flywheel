@@ -5,7 +5,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { redactText } from './state-io.mjs';
+import { redactText, writeTextAtomic } from './state-io.mjs';
 
 export const INJECTION_PATTERNS = [
   /ignore\s+(all\s+)?(previous|prior|above)\s+instructions?/gi,
@@ -61,7 +61,7 @@ if (process.argv[1] && process.argv[1].endsWith('research-safety.mjs')) {
       results.push({ file: f, ok: true, removed: r.removed, flags: r.flags, preview: r.sanitized.slice(0, 160) });
     }
     const report = { ok: true, dir, scannedAt: new Date().toISOString(), files: results, totalRemoved: results.reduce((a, x) => a + (x.removed || 0), 0), flagged: results.filter((x) => (x.flags || []).length).length };
-    if (out) { fs.mkdirSync(path.dirname(out), { recursive: true }); fs.writeFileSync(out, JSON.stringify(report, null, 2) + '\n', 'utf8'); }
+    if (out) writeTextAtomic(out, JSON.stringify(report, null, 2) + '\n');
     console.log(JSON.stringify(report, null, 2));
     process.exit(0);
   }

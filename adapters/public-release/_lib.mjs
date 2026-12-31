@@ -4,7 +4,10 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { writeState as writeHubState, readState as readHubState, withStateLock, writeJsonAtomic } from '../../core/state-io.mjs'
+import crypto from 'node:crypto'
+import { writeState as writeHubState, readState as readHubState, withStateLock, writeJsonAtomic, writeTextAtomic } from '../../core/state-io.mjs'
+
+export { writeTextAtomic }
 
 export const SCRIPTS_DIR = path.dirname(fileURLToPath(import.meta.url))
 
@@ -100,30 +103,145 @@ function mirrorCompatFields(state) {
   return state
 }
 
+const STATE_SNAPSHOT = Symbol('carlosStateSnapshot')
+
+function sha256Text(text) {
+  return crypto.createHash('sha256').update(text, 'utf8').digest('hex')
+}
+
+function stateError(code, message) {
+  const err = new Error(message)
+  err.code = code
+  return err
+}
+
+function registerStateSnapshot(state, file, raw) {
+  const target = path.resolve(file)
+  const meta = {
+    file: target,
+    rev: typeof state.rev === 'number' ? state.rev : 0,
+    fingerprint: sha256Text(raw),
+  }
+  // 使用 Symbol 存储快照元数据：JSON.stringify / Object.keys 均不可见，不落盘。
+  Object.defineProperty(state, STATE_SNAPSHOT, { value: meta, enumerable: true, configurable: true, writable: true })
+  return meta
+}
+
+function readSnapshotMeta(state, file) {
+  const meta = state && typeof state === 'object' ? state[STATE_SNAPSHOT] : null
+  const target = path.resolve(file)
+  if (!meta || meta.file !== target) {
+    throw stateError('STATE_SNAPSHOT_REQUIRED', 'STATE_SNAPSHOT_REQUIRED：请先调用 readState() 读取最新 state 快照，再修改并写回；禁止未读直接覆盖 state.json')
+  }
+  return meta
+}
+
+function snapshotMismatch(expectedRev, actualRev, detail = '') {
+  const err = stateError('STATE_REV_MISMATCH', `STATE_REV_MISMATCH：state 已被其他进程修改（期望 rev ${expectedRev}，当前 ${actualRev}${detail ? '，' + detail : ''}）。请重新 readState() 读取最新状态，重跑失败步骤，禁止用旧快照覆盖。`)
+  return err
+}
+
 export function readState(file = STATE_FILE) {
-  return JSON.parse(fs.readFileSync(file, 'utf8'))
+  const target = path.resolve(file)
+  const raw = fs.readFileSync(target, 'utf8')
+  const state = JSON.parse(raw)
+  if (state && typeof state === 'object') registerStateSnapshot(state, target, raw)
+  return state
+}
+
+function mirrorCompatFieldsWithoutTime(state) {
+  // 由 mirrorCompatFields 负责兼容字段，updatedAt 在每次写成功时刷新。
+  return mirrorCompatFields(state)
 }
 
 export function writeState(state, file = STATE_FILE, options = {}) {
-  mirrorCompatFields(state)
+  if (!state || typeof state !== 'object') throw stateError('STATE_SNAPSHOT_REQUIRED', 'STATE_SNAPSHOT_REQUIRED：state 必须来自 readState() 的对象')
   const target = path.resolve(file)
+  const meta = readSnapshotMeta(state, target)
+  mirrorCompatFields(state)
+  if (target === path.resolve(STATE_FILE)) {
+    return withStateLock(WORKSPACE, () => {
+      let currentRaw
+      try { currentRaw = fs.readFileSync(target, 'utf8') } catch {
+        throw stateError('STATE_REV_MISMATCH', 'STATE_REV_MISMATCH：state.json 已不存在或不可读，请先确认文件状态')
+      }
+      let current
+      try { current = JSON.parse(currentRaw) } catch {
+        throw stateError('STATE_REV_MISMATCH', 'STATE_REV_MISMATCH：state.json 无法解析，拒绝覆盖写')
+      }
+      const currentRev = typeof current.rev === 'number' ? current.rev : 0
+      if (currentRev !== meta.rev || sha256Text(currentRaw) !== meta.fingerprint) {
+        throw snapshotMismatch(meta.rev, currentRev, '文件指纹已变化')
+      }
+      const expected = options.expectRev !== undefined ? options.expectRev : meta.rev
+      if (expected !== meta.rev) {
+        throw snapshotMismatch(expected, currentRev)
+      }
+      try {
+        const written = writeHubState(WORKSPACE, state, { expectRev: meta.rev })
+        registerStateSnapshot(written, target, fs.readFileSync(target, 'utf8'))
+        return written
+      } catch (err) {
+        if (err && (err.code === 'REV_MISMATCH' || err.code === 'STATE_REV_MISMATCH')) {
+          throw snapshotMismatch(meta.rev, currentRev)
+        }
+        throw err
+      }
+    })
+  }
+  // 自定义 --state 文件：同目录短锁 + 文件指纹 CAS + 原子写（夹具/历史快照）。
+  return withStateLock(path.dirname(target), () => {
+    let currentRaw
+    try { currentRaw = fs.readFileSync(target, 'utf8') } catch {
+      throw stateError('STATE_REV_MISMATCH', 'STATE_REV_MISMATCH：目标 state 文件不存在或不可读，请重新 readState()')
+    }
+    let current
+    try { current = JSON.parse(currentRaw) } catch {
+      throw stateError('STATE_REV_MISMATCH', 'STATE_REV_MISMATCH：目标 state 文件无法解析，拒绝覆盖写')
+    }
+    const currentRev = typeof current.rev === 'number' ? current.rev : 0
+    const expected = options.expectRev !== undefined ? options.expectRev : meta.rev
+    if (expected !== meta.rev || currentRev !== meta.rev || sha256Text(currentRaw) !== meta.fingerprint) {
+      throw snapshotMismatch(meta.rev, currentRev, '文件指纹已变化')
+    }
+    mirrorCompatFieldsWithoutTime(state)
+    state.schema = 2
+    state.rev = currentRev + 1
+    state.updatedAt = new Date().toISOString()
+    writeJsonAtomic(target, state)
+    registerStateSnapshot(state, target, fs.readFileSync(target, 'utf8'))
+    return state
+  })
+}
+
+/** 锁内重新读取最新 state、应用变更并原子写回；用于长耗时步骤，避免旧快照覆盖。 */
+export function commitState(mutator, file = STATE_FILE) {
+  const target = path.resolve(file)
+  if (typeof mutator !== 'function') throw stateError('STATE_MUTATOR_REQUIRED', 'commitState 需要 mutator 函数')
   if (target === path.resolve(STATE_FILE)) {
     return withStateLock(WORKSPACE, () => {
       const current = readHubState(WORKSPACE)
-      const expected = options.expectRev !== undefined
-        ? options.expectRev
-        : (typeof state.rev === 'number' ? state.rev : current.rev)
-      if (typeof expected === 'number' && current.rev !== expected) {
-        const err = new Error(`state rev mismatch: expected ${expected}, got ${current.rev}`)
-        err.code = 'REV_MISMATCH'
-        throw err
-      }
-      return writeHubState(WORKSPACE, state, { expectRev: current.rev })
+      const rev = typeof current.rev === 'number' ? current.rev : 0
+      const out = mutator(current) || current
+      if (out === current) mirrorCompatFields(out)
+      const written = writeHubState(WORKSPACE, out, { expectRev: rev })
+      registerStateSnapshot(written, target, fs.readFileSync(target, 'utf8'))
+      return written
     })
   }
-  // 非运行状态文件（夹具/历史快照）仍使用原子写，避免半写文件。
-  writeJsonAtomic(target, state)
-  return state
+  return withStateLock(path.dirname(target), () => {
+    const raw = fs.readFileSync(target, 'utf8')
+    const current = JSON.parse(raw)
+    const rev = typeof current.rev === 'number' ? current.rev : 0
+    const out = mutator(current) || current
+    mirrorCompatFields(out)
+    out.schema = 2
+    out.rev = rev + 1
+    out.updatedAt = new Date().toISOString()
+    writeJsonAtomic(target, out)
+    registerStateSnapshot(out, target, fs.readFileSync(target, 'utf8'))
+    return out
+  })
 }
 
 export function ensureDir(dir) {
@@ -224,20 +342,22 @@ export function sentinelBlock(requirements) {
 }
 
 export function updateBacklogSentinel(requirements) {
-  let text = ''
-  try { text = fs.readFileSync(BACKLOG_FILE, 'utf8') } catch { text = '# Carlos Flow 互联网公版需求候选与技术积压池 (Backlog)\n' }
-  const block = sentinelBlock(requirements)
-  const start = text.indexOf(SENTINEL_START)
-  if (start >= 0) {
-    const end = text.indexOf(SENTINEL_END, start)
-    if (end >= 0) {
-      const updated = text.slice(0, start) + block + text.slice(end + SENTINEL_END.length)
-      fs.writeFileSync(BACKLOG_FILE, updated)
-      return
+  return withStateLock(WORKSPACE, () => {
+    let text = ''
+    try { text = fs.readFileSync(BACKLOG_FILE, 'utf8') } catch { text = '# Carlos Flow 互联网公版需求候选与技术积压池 (Backlog)\n' }
+    const block = sentinelBlock(requirements)
+    const start = text.indexOf(SENTINEL_START)
+    if (start >= 0) {
+      const end = text.indexOf(SENTINEL_END, start)
+      if (end >= 0) {
+        const updated = text.slice(0, start) + block + text.slice(end + SENTINEL_END.length)
+        writeTextAtomic(BACKLOG_FILE, updated)
+        return
+      }
     }
-  }
-  const sep = text.endsWith('\n') ? '\n' : '\n\n'
-  fs.writeFileSync(BACKLOG_FILE, text + sep + '## 哨兵自动入队\n\n' + block + '\n')
+    const sep = text.endsWith('\n') ? '\n' : '\n\n'
+    writeTextAtomic(BACKLOG_FILE, text + sep + '## 哨兵自动入队\n\n' + block + '\n')
+  })
 }
 
 export function bumpPatchVersion(version) {
@@ -274,36 +394,38 @@ export function releaseWindowForTarget(target) {
 }
 
 export function updatePoolSentinel(requirements, nextVersionPlan, date) {
-  ensureDir(RESEARCH_DIR)
-  const file = path.join(RESEARCH_DIR, `${date}-pool.md`)
-  let text = ''
-  try { text = fs.readFileSync(file, 'utf8') } catch { text = `# ${date} 候选池\n` }
-  const items = (requirements || []).filter(r => r.severity === 'P1' && r.status !== 'done')
-  const plan = nextVersionPlan || {}
-  const lines = [P1_POOL_START, `## 哨兵 P1 自动候选（下一版 ${plan.version || '待定'}）`]
-  if (!items.length) {
-    lines.push('（暂无待处理 P1 候选）')
-  } else {
-    const target = `${plan.targetDate || date} ${plan.targetNode || '0930'}`
-    const win = plan.releaseWindow ? `${plan.releaseWindow.date} ${plan.releaseWindow.windowKey}` : '待定'
-    lines.push(`- 目标开发节点：${target}；目标发版窗口：${win}`)
-    for (const r of items) {
-      lines.push(`- [ ] **P1 · ${r.code}**：${r.title}（id: \`${r.id}\`，出现 ${r.occurrences || 1} 次，mustFixNext=${r.mustFixNext === true}${r.taskFile ? `，任务卡 \`${r.taskFile}\`` : ''}）`)
+  return withStateLock(WORKSPACE, () => {
+    ensureDir(RESEARCH_DIR)
+    const file = path.join(RESEARCH_DIR, `${date}-pool.md`)
+    let text = ''
+    try { text = fs.readFileSync(file, 'utf8') } catch { text = `# ${date} 候选池\n` }
+    const items = (requirements || []).filter(r => r.severity === 'P1' && r.status !== 'done')
+    const plan = nextVersionPlan || {}
+    const lines = [P1_POOL_START, `## 哨兵 P1 自动候选（下一版 ${plan.version || '待定'}）`]
+    if (!items.length) {
+      lines.push('（暂无待处理 P1 候选）')
+    } else {
+      const target = `${plan.targetDate || date} ${plan.targetNode || '0930'}`
+      const win = plan.releaseWindow ? `${plan.releaseWindow.date} ${plan.releaseWindow.windowKey}` : '待定'
+      lines.push(`- 目标开发节点：${target}；目标发版窗口：${win}`)
+      for (const r of items) {
+        lines.push(`- [ ] **P1 · ${r.code}**：${r.title}（id: \`${r.id}\`，出现 ${r.occurrences || 1} 次，mustFixNext=${r.mustFixNext === true}${r.taskFile ? `，任务卡 \`${r.taskFile}\`` : ''}）`)
+      }
     }
-  }
-  lines.push(P1_POOL_END)
-  const block = lines.join('\n')
-  const start = text.indexOf(P1_POOL_START)
-  if (start >= 0) {
-    const end = text.indexOf(P1_POOL_END, start)
-    if (end >= 0) {
-      fs.writeFileSync(file, text.slice(0, start) + block + text.slice(end + P1_POOL_END.length))
-      return file
+    lines.push(P1_POOL_END)
+    const block = lines.join('\n')
+    const start = text.indexOf(P1_POOL_START)
+    if (start >= 0) {
+      const end = text.indexOf(P1_POOL_END, start)
+      if (end >= 0) {
+        writeTextAtomic(file, text.slice(0, start) + block + text.slice(end + P1_POOL_END.length))
+        return file
+      }
     }
-  }
-  const sep = text.endsWith('\n') ? '\n' : '\n\n'
-  fs.writeFileSync(file, text + sep + '## 哨兵 P1 自动候选\n\n' + block + '\n')
-  return file
+    const sep = text.endsWith('\n') ? '\n' : '\n\n'
+    writeTextAtomic(file, text + sep + '## 哨兵 P1 自动候选\n\n' + block + '\n')
+    return file
+  })
 }
 
 export function tomorrow(date) {

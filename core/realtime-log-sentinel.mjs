@@ -6,7 +6,7 @@ import crypto from 'node:crypto'
 import {
   parseArgs, readState, writeState, shanghaiParts, shanghaiDateOffset, logPath, readJsonl,
   frictionSignature, ALERT_CATALOG, LOG_HOME, REPORTS_DIR, ensureDir, updateBacklogSentinel,
-  bumpPatchVersion, nextAutoDevTarget, releaseWindowForTarget, updatePoolSentinel,
+  bumpPatchVersion, nextAutoDevTarget, releaseWindowForTarget, updatePoolSentinel, writeTextAtomic,
 } from '../adapters/public-release/_lib.mjs'
 import { isTestNoiseEvent } from './log-noise.mjs'
 
@@ -236,6 +236,7 @@ if (p1Requirements.length || nextVersionPlan) {
 }
 
 let reportFile = null
+let reportContent = null
 if (rawAlerts.length && !dryRun) {
   ensureDir(REPORTS_DIR)
   const stamp = shanghaiParts(now).time.replace(':', '')
@@ -260,7 +261,7 @@ if (rawAlerts.length && !dryRun) {
     ...refs,
     '',
   ].join('\n')
-  fs.writeFileSync(reportFile, content)
+  reportContent = content
   for (const q of queuedSummary) {
     const r = state.requirements.next.find(x => x.key === q.key)
     if (r) r.evidence.reportFile = `reports/${path.basename(reportFile)}`
@@ -304,7 +305,14 @@ if (!dryRun) {
   state.daily[today] = state.daily[today] || { researchDone: false, releases: [], notes: '' }
   state.daily[today].sentinelRuns = state.daily[today].sentinelRuns || []
   state.daily[today].sentinelRuns.push({ at: nowIso, node, newLines, alertCount: rawAlerts.length, p0Count: output.p0Count, p1Count: output.p1Count, reportFile: output.reportFile })
-  writeState(state)
+  try {
+    // 先提交状态（带 CAS）；成功后再写报告与 backlog/P1 池，避免半套副作用。
+    writeState(state)
+  } catch (err) {
+    process.stdout.write(JSON.stringify({ ok: false, code: err.code || 'STATE_WRITE_FAILED', message: err.message }, null, 2) + '\n')
+    process.exit(1)
+  }
+  if (reportFile && reportContent !== null) writeTextAtomic(reportFile, reportContent)
   updateBacklogSentinel(state.requirements.next)
   updatePoolSentinel(state.requirements.next, nextVersionPlan, today)
 }

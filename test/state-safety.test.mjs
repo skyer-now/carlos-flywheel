@@ -100,7 +100,7 @@ test('public-release 适配层 writeState 走统一锁 + rev CAS，拒绝陈旧�
     assert.equal(res.code, 0, res.stderr);
     const out = JSON.parse(res.stdout.trim());
     assert.equal(out.rejected, true);
-    assert.equal(out.code, 'REV_MISMATCH');
+    assert.equal(out.code, 'STATE_REV_MISMATCH');
     assert.equal(out.state.fromStale, undefined);
     assert.equal(out.state.external, 'newer');
     assert.equal(out.state.rev, 1);

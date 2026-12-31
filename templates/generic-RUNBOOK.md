@@ -14,6 +14,8 @@
 
 ```bash
 carlos-flywheel verify --project {{PROJECT_ID}}
+carlos-flywheel doctor --project {{PROJECT_ID}}
+carlos-flywheel overview --project {{PROJECT_ID}}
 carlos-flywheel task list --project {{PROJECT_ID}}
 carlos-flywheel learn list --project {{PROJECT_ID}} --status open
 carlos-flywheel sentinel --project {{PROJECT_ID}} --dry-run

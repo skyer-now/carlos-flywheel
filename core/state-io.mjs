@@ -187,7 +187,19 @@ export function acquireFileLock(lockFile, info, ttlMinutes = 60) {
       return record;
     } catch (e) {
       if (e.code !== 'EEXIST') throw e;
-      const holder = readJsonSafe(lockFile, null);
+      let holder = readJsonSafe(lockFile, null);
+      // 刚以 wx 创建、正文尚未写完整的锁文件会短暂为空/半截；先短暂等待，不能误判为陈旧锁接管。
+      if (!holder) {
+        for (let wait = 0; wait < 3 && !holder; wait++) {
+          Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+          holder = readJsonSafe(lockFile, null);
+        }
+        if (!holder) {
+          let stat = null;
+          try { stat = fs.statSync(lockFile); } catch { /* 锁已消失 */ }
+          if (stat && Date.now() - stat.mtimeMs < 1000) throw new LockHeldError(lockFile, null);
+        }
+      }
       const exp = holder && holder.expiresAt ? Date.parse(holder.expiresAt) : 0;
       if (!holder || !Number.isFinite(exp) || exp <= now) {
         // 陈旧锁：改名后重试 wx（比较交换）

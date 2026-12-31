@@ -18,6 +18,8 @@ carlos-flywheel init --repo <repo-path>
 carlos-flywheel project list
 carlos-flywheel project show <project-id>
 carlos-flywheel verify --project <project-id>
+carlos-flywheel doctor --project <project-id>
+carlos-flywheel overview --project <project-id>
 ```
 
 ## 3. 学习、任务与运行记录
@@ -32,6 +34,8 @@ carlos-flywheel task list --project <project-id>
 carlos-flywheel journal start --project <project-id> --lock summary --window 11:00
 # 记下输出中的 runId
 carlos-flywheel journal finish --project <project-id> --run <runId> --result skipped
+# 如怀疑上次异常退出留下过期锁，可先 dry-run 再 --apply：
+carlos-flywheel journal recover --project <project-id>
 ```
 
 ## 4. 周报与哨兵

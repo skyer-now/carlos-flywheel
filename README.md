@@ -33,6 +33,8 @@ carlos-flywheel init --repo <repo-path>             # 生成项目配置、工�
 carlos-flywheel project list
 carlos-flywheel project show <project-id>
 carlos-flywheel verify --project <project-id>
+carlos-flywheel doctor --project <project-id>       # 只读健康检查
+carlos-flywheel overview --project <project-id>     # 一屏状态看板
 
 carlos-flywheel learn add --project <project-id> --type lesson --summary "先复现再修复，补负对照"
 carlos-flywheel learn list --project <project-id> --status open
@@ -43,6 +45,8 @@ carlos-flywheel task list --project <project-id>
 carlos-flywheel journal start --project <project-id> --lock summary --window 11:00
 # 记下输出中的 runId，然后：
 carlos-flywheel journal finish --project <project-id> --run <runId> --result skipped
+# 异常恢复：默认只看过期锁，确认后加 --apply 清理
+carlos-flywheel journal recover --project <project-id>
 
 carlos-flywheel weekly-health --project <project-id>
 carlos-flywheel sentinel --project <project-id> --dry-run
@@ -73,6 +77,8 @@ carlos-flywheel project list
 carlos-flywheel project show <project-id>
 carlos-flywheel verify --project <project-id>
 carlos-flywheel status --project <project-id>
+carlos-flywheel doctor --project <project-id>
+carlos-flywheel overview --project <project-id>
 
 carlos-flywheel learn list --project <project-id>
 carlos-flywheel task list --project <project-id>

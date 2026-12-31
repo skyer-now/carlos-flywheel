@@ -8,6 +8,8 @@ import { fileURLToPath } from 'node:url';
 import { parseArgv, loadProjects, requireProject, verifyProject, statusProject } from '../lib/cli/projects.mjs';
 import { FORWARD, printHelp } from '../lib/cli/commands.mjs';
 import { runInit } from '../lib/cli/init.mjs';
+import { runDoctor } from '../lib/cli/doctor.mjs';
+import { buildOverview, printOverview } from '../lib/cli/overview.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const RESOURCE_ROOT = path.resolve(__dirname, '..');
@@ -54,6 +56,25 @@ try {
       }
     }
     process.exit(result.ok ? 0 : 1);
+  }
+
+  if (cmd === 'doctor') {
+    const p = requireProject(parsed.projectId, PROJECTS_DIR);
+    const result = runDoctor(p, { flywheelHome: FLYWHEEL_HOME, kernelDir: KERNEL_DIR });
+    if (parsed.json) console.log(JSON.stringify(result, null, 2));
+    else {
+      console.log(`${result.ok ? '✅' : '❌'} doctor: ${p.id} (${result.summary.errors} errors, ${result.summary.warnings} warnings)`);
+      for (const c of result.checks) { const mark = c.ok ? '✅' : (c.severity === 'warn' ? '⚠️' : '❌'); console.log(`  ${mark} ${c.id}: ${c.detail}`); }
+    }
+    process.exit(result.ok ? 0 : 1);
+  }
+
+  if (cmd === 'overview') {
+    const p = requireProject(parsed.projectId, PROJECTS_DIR);
+    const result = buildOverview(p, { flywheelHome: FLYWHEEL_HOME, kernelDir: KERNEL_DIR });
+    if (parsed.json) console.log(JSON.stringify(result, null, 2));
+    else console.log(printOverview(result));
+    process.exit(0);
   }
 
   if (cmd === 'status') {

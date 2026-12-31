@@ -2,7 +2,7 @@
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
-import { parseArgs, readState, writeState, shanghaiParts } from './_lib.mjs'
+import { parseArgs, readState, commitState, shanghaiParts } from './_lib.mjs'
 
 const args = parseArgs()
 const now = args.now ? new Date(args.now) : new Date()
@@ -162,27 +162,29 @@ const ok = checks.tagPushed && checks.tagMatchesHead && checks.mainPushed && che
 
 const verifiedAt = shanghaiParts(now).iso
 if (args.record) {
-  state.releaseHistory = Array.isArray(state.releaseHistory) ? state.releaseHistory : []
-  let entry = state.releaseHistory.find(e => e.version === version)
-  if (!entry) {
-    entry = { version, tag, commit: head, recordedAt: verifiedAt }
-    state.releaseHistory.push(entry)
-  }
-  entry.commit = entry.commit || head
-  entry.tagRemoteSha = tagRemote.sha
-  entry.mainRemoteSha = mainRemote.sha
-  entry.npmVersion = npmVersion
-  entry.npmPublished = checks.npmPublished
-  entry.workflow = workflow
-  entry.verifiedAt = verifiedAt
-  entry.verified = ok
-  if (state.last_release && state.last_release.version === version) {
-    state.last_release.verifiedAt = verifiedAt
-    state.last_release.npmVersion = npmVersion
-    state.last_release.workflow = workflow
-    state.last_release.verified = ok
-  }
-  writeState(state)
+  commitState((st) => {
+    st.releaseHistory = Array.isArray(st.releaseHistory) ? st.releaseHistory : []
+    let entry = st.releaseHistory.find(e => e.version === version)
+    if (!entry) {
+      entry = { version, tag, commit: head, recordedAt: verifiedAt }
+      st.releaseHistory.push(entry)
+    }
+    entry.commit = entry.commit || head
+    entry.tagRemoteSha = tagRemote.sha
+    entry.mainRemoteSha = mainRemote.sha
+    entry.npmVersion = npmVersion
+    entry.npmPublished = checks.npmPublished
+    entry.workflow = workflow
+    entry.verifiedAt = verifiedAt
+    entry.verified = ok
+    if (st.last_release && st.last_release.version === version) {
+      st.last_release.verifiedAt = verifiedAt
+      st.last_release.npmVersion = npmVersion
+      st.last_release.workflow = workflow
+      st.last_release.verified = ok
+    }
+    return st
+  })
 }
 
 process.stdout.write(JSON.stringify({
