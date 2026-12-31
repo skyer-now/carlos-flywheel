@@ -105,9 +105,30 @@ try {
   if (!p.workspace) throw new Error('项目缺少 workspace：' + p.id);
   const adapterDir = p.workflow ? path.join(RESOURCE_ROOT, 'adapters', p.workflow) : null;
   const adapterPath = def.adapter && adapterDir ? path.join(adapterDir, def.adapter) : null;
-  const scriptPath = adapterPath && fs.existsSync(adapterPath)
+  let scriptPath = adapterPath && fs.existsSync(adapterPath)
     ? adapterPath
     : (def.script ? path.join(KERNEL_DIR, def.script) : adapterPath);
+  if ((!scriptPath || !fs.existsSync(scriptPath)) && def.adapter && p.workflow !== 'public-release') {
+    if (cmd === 'scan-pending-plans') {
+      const hasCliDb = rest.some((a) => a === '--db' || String(a).startsWith('--db='));
+      if (!hasCliDb && !p.sessionDb && !process.env.CARLOS_FLYWHEEL_SESSION_DB) {
+        console.log(JSON.stringify({
+          ok: true, skipped: true, reason: 'session_db_not_configured', workflow: p.workflow || null,
+          dryRun: rest.includes('--dry-run'), reportFile: null,
+          message: '未配置会话库（项目 sessionDb 或 CARLOS_FLYWHEEL_SESSION_DB），scan-pending-plans 已跳过',
+        }, null, 2));
+        process.exit(0);
+      }
+      const shared = path.join(RESOURCE_ROOT, 'adapters', 'public-release', def.adapter);
+      if (fs.existsSync(shared)) scriptPath = shared;
+    } else {
+      console.log(JSON.stringify({
+        ok: false, code: 'WORKFLOW_ADAPTER_MISSING', command: cmd, workflow: p.workflow || null,
+        message: `命令 ${cmd} 需要 public-release workflow 适配器（当前 workflow=${p.workflow || '未设置'}）`,
+      }, null, 2));
+      process.exit(2);
+    }
+  }
   if (!scriptPath || !fs.existsSync(scriptPath)) {
     throw new Error('脚本不存在：' + (scriptPath || (def.adapter || def.script || 'unknown')));
   }
