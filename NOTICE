@@ -1,0 +1,9 @@
+Carlos Flywheel
+Copyright 2026 Carlos Flywheel contributors
+
+This product is licensed under the Apache License, Version 2.0.
+See LICENSE for the full license text.
+
+Carlos Flywheel is an independent orchestration project. Optional integration
+with Carlos Flow is provided through public interfaces and does not bundle
+Carlos Flow source code or its license terms.

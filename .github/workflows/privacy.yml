@@ -1,0 +1,23 @@
+name: Privacy and public release check
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  privacy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Public release privacy scan
+        run: node scripts/check-public-release.mjs
+      - name: Package contents check
+        run: node scripts/check-pack.mjs
+      - name: Tests
+        run: npm test
