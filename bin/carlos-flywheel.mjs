@@ -10,6 +10,7 @@ import { FORWARD, printHelp } from '../lib/cli/commands.mjs';
 import { runInit } from '../lib/cli/init.mjs';
 import { runDoctor } from '../lib/cli/doctor.mjs';
 import { buildOverview, printOverview } from '../lib/cli/overview.mjs';
+import { formatCommandHelp } from '../lib/cli/help.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const RESOURCE_ROOT = path.resolve(__dirname, '..');
@@ -18,10 +19,24 @@ const FLYWHEEL_HOME = process.env.CARLOS_FLYWHEEL_HOME
   : path.join(os.homedir(), '.carlos-flywheel');
 const KERNEL_DIR = path.resolve(RESOURCE_ROOT, 'core');
 const PROJECTS_DIR = path.join(FLYWHEEL_HOME, 'projects');
+const VERSION = JSON.parse(fs.readFileSync(path.join(RESOURCE_ROOT, 'package.json'), 'utf8')).version;
 
+const SPECIAL_HELP = {
+  init: { summary: '初始化项目配置、工作区、state.json 与 RUNBOOK', usage: 'init --repo <git仓库> [--id <项目id>] [--workspace <目录>] [--workflow generic|public-release] [--timezone Asia/Shanghai] [--dry-run] [--json]', example: 'carlos-flywheel init --repo <repo-path> --id demo --dry-run' },
+  project: { summary: '查看项目配置（project list / project show <id>）', usage: 'project list [--json] | project show <id> [--json]', example: 'carlos-flywheel project list --json' },
+  verify: { summary: '只读校验项目配置、仓库、状态、RUNBOOK 契约与内核脚本', usage: 'verify --project <id> [--json]', example: 'carlos-flywheel verify --project demo --json' },
+  status: { summary: '查看项目状态、任务/经验/运行计数与最近报告', usage: 'status --project <id> [--json]', example: 'carlos-flywheel status --project demo' },
+  doctor: { summary: '只读健康检查（状态、JSONL、锁、RUNBOOK、报告与 schedulesLock）', usage: 'doctor --project <id> [--json]', example: 'carlos-flywheel doctor --project demo --json' },
+  overview: { summary: '一屏状态看板；健康检查有错误时退出码 1', usage: 'overview --project <id> [--json]', example: 'carlos-flywheel overview --project demo' },
+};
 const parsed = parseArgv(process.argv.slice(2));
 const [cmd, ...rest] = parsed.rest;
 if (!cmd || cmd === '--help' || cmd === '-h' || cmd === 'help') { printHelp(); process.exit(0); }
+if (cmd === '--version' || cmd === '-v') { console.log('carlos-flywheel ' + VERSION); process.exit(0); }
+if (rest.includes('--help') || rest.includes('-h')) {
+  const help = Object.prototype.hasOwnProperty.call(FORWARD, cmd) ? formatCommandHelp(cmd) : (SPECIAL_HELP[cmd] ? `carlos-flywheel ${cmd} — ${SPECIAL_HELP[cmd].summary}\n\n用法：\n  carlos-flywheel ${SPECIAL_HELP[cmd].usage}\n\n示例：\n  ${SPECIAL_HELP[cmd].example}` : null);
+  if (help) { console.log(help); process.exit(0); }
+}
 
 try {
   if (cmd === 'init') {
@@ -38,7 +53,14 @@ try {
     }
     if (sub === 'show') {
       const p = requireProject(rest[1] || parsed.projectId, PROJECTS_DIR);
-      console.log(JSON.stringify(p, null, 2));
+      if (parsed.json) console.log(JSON.stringify(p, null, 2));
+      else {
+        console.log(`项目：${p.name || p.id} (${p.id})`);
+        console.log(`工作流：${p.workflow || '-'}  时区：${p.timezone || 'Asia/Shanghai'}`);
+        console.log(`状态：${p.status || 'active'}`);
+        console.log(`仓库：${p.repo || '-'}`);
+        console.log(`工作区：${p.workspace || '-'}`);
+      }
       process.exit(0);
     }
     throw new Error('未知 project 子命令：' + sub);
@@ -74,7 +96,7 @@ try {
     const result = buildOverview(p, { flywheelHome: FLYWHEEL_HOME, kernelDir: KERNEL_DIR });
     if (parsed.json) console.log(JSON.stringify(result, null, 2));
     else console.log(printOverview(result));
-    process.exit(0);
+    process.exit(result.ok ? 0 : 1);
   }
 
   if (cmd === 'status') {
@@ -144,6 +166,7 @@ try {
       CARLOS_FLYWHEEL_PROJECT: p.id,
       CARLOS_FLYWHEEL_WORKSPACE: p.workspace,
       CARLOS_FLYWHEEL_REPO: p.repo,
+      CARLOS_FLYWHEEL_TIMEZONE: p.timezone || 'Asia/Shanghai',
       ...(p.logHome ? { CARLOS_FLYWHEEL_LOG_HOME: p.logHome } : {}),
       ...(Array.isArray(p.logSources) ? { CARLOS_FLYWHEEL_LOG_SOURCES: JSON.stringify(p.logSources) } : {}),
       ...(p.sessionDb ? { CARLOS_FLYWHEEL_SESSION_DB: p.sessionDb } : {}),
@@ -152,9 +175,16 @@ try {
       ...(p.pureWorkspace ? { CARLOS_FLYWHEEL_PURE_WORKSPACE: p.pureWorkspace } : {}),
     },
   });
-  process.exit(typeof r.status === 'number' ? r.status : 1);
+  const status = typeof r.status === 'number' ? r.status : 1;
+  if (status === 2) console.error(`提示：参数或用法有误；运行 carlos-flywheel ${cmd} --help 查看用法与示例。`);
+  else if (status === 3) console.error('提示：运行锁被占用；请查看输出中的 holder，等待锁释放或按项目策略处理，不要手工删除未过期锁。');
+  process.exit(status);
 } catch (e) {
-  console.error('HUB_ERROR: ' + (e && e.message ? e.message : String(e)));
+  const msg = e && e.message ? e.message : String(e);
+  console.error('错误：' + msg);
+  if (/项目不存在|缺少 --project/.test(msg)) console.error('提示：运行 carlos-flywheel project list 查看可用项目，或用 --project <id> 指定项目。');
+  else if (/缺少 --repo|init /.test(msg)) console.error('提示：运行 carlos-flywheel init --help 查看初始化用法与示例。');
+  else console.error('提示：运行 carlos-flywheel --help 或 carlos-flywheel <命令> --help 查看用法与示例。');
   process.exit(2);
 }
 
