@@ -25,7 +25,7 @@ import {
   acquireFileLock, releaseLock, refreshLock, readLock,
   readJsonSafe, writeJsonAtomic, appendJsonl, ensureDir,
   shanghaiDate, redactText, updateState, readState, nowIso, parseTimeMs,
-  computeDirManifest, compareDirManifests, resolveInstallDir,
+  computeDirManifest, compareDirManifests,
 } from './state-io.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -37,7 +37,7 @@ const NODE_SLOTS = new Set(['0930', '1100', '1700', '2200']);
 function isValidLockType(v) { return typeof v === 'string' && (/^(submit|prepare|node|summary|research|release)$/.test(v) || /^[a-z][a-z0-9-]{0,30}$/.test(v)); }
 
 function parseArgs(argv) {
-  const out = { _: [], workspace: DEFAULT_WORKSPACE, repo: process.env.CARLOS_HUB_REPO || process.env.CARLOS_FLYWHEEL_REPO || null, date: null, window: null, lock: null, run: null, name: null, status: null, detail: null, ttlMinutes: null, extendMinutes: null, preparedId: null, version: null, sha256: null, submissionId: null, releaseId: null, outcome: null, result: null, report: null, latest: false, force: false, apply: false, reason: null, tokens: null, cost: null, minutes: null, note: null, buildDir: null, installDir: null };
+  const out = { _: [], workspace: DEFAULT_WORKSPACE, repo: process.env.CARLOS_FLYWHEEL_REPO || null, date: null, window: null, lock: null, run: null, name: null, status: null, detail: null, ttlMinutes: null, extendMinutes: null, preparedId: null, version: null, sha256: null, submissionId: null, releaseId: null, outcome: null, result: null, report: null, latest: false, force: false, apply: false, reason: null, tokens: null, cost: null, minutes: null, note: null, buildDir: null, installDir: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (!a.startsWith('-')) { out._.push(a); continue; }
@@ -152,7 +152,7 @@ function cmdStart(args) {
   const lf = lockFileFor(args.workspace, args.lock, args.window);
   let lock;
   try {
-    lock = acquireFileLock(lf, { runId, lockType: args.lock, window: args.window, sessionId: process.env.CINDY_SESSION_ID || null, host: process.env.COMPUTERNAME || process.env.HOSTNAME || 'unknown' }, ttl);
+    lock = acquireFileLock(lf, { runId, lockType: args.lock, window: args.window, sessionId: process.env.CARLOS_FLYWHEEL_SESSION_ID || null, host: process.env.COMPUTERNAME || process.env.HOSTNAME || 'unknown' }, ttl);
   } catch (e) {
     if (e.code === 'LOCK_HELD') {
       console.log(JSON.stringify({ ok: false, code: 'LOCK_HELD', lockFile: lf, holder: e.holder }, null, 2));
@@ -268,13 +268,13 @@ function cmdFinish(args) {
 
 function cmdRecordBuild(args) {
   if (!args.version) { console.error('record-build requires --version <ver>'); process.exit(2); }
-  const repo = args.repo || process.env.CARLOS_HUB_REPO || process.env.CARLOS_FLYWHEEL_REPO || null;
-  if (!args.buildDir && !repo) {
-    console.log(JSON.stringify({ ok: false, code: 'REPO_REQUIRED', message: 'record-build requires --build-dir or --repo（或 CARLOS_HUB_REPO）；不再回落专版路径' }, null, 2));
+  const repo = args.repo || process.env.CARLOS_FLYWHEEL_REPO || null;
+  const buildDir = args.buildDir || process.env.CARLOS_FLYWHEEL_BUILD_DIR || null;
+  if (!buildDir) {
+    console.log(JSON.stringify({ ok: false, code: 'BUILD_DIR_REQUIRED', message: 'record-build requires --build-dir or CARLOS_FLYWHEEL_BUILD_DIR（不再隐式猜测构建目录）' }, null, 2));
     process.exit(2);
   }
-  const buildDir = args.buildDir || path.join(repo, '.plugin-build', 'carlos-flow');
-  const installDir = args.installDir || resolveInstallDir();
+  const installDir = args.installDir || process.env.CARLOS_FLYWHEEL_INSTALL_DIR || null;
   const bm = computeDirManifest(buildDir);
   if (!bm.ok) { console.log(JSON.stringify({ ok: false, code: 'BUILD_DIR_MISSING', dir: buildDir })); process.exit(1); }
   let cmp = null, installVer = null;

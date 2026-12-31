@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 自动开发｜独立复核记录（P1，写的不审、审的不写）
+ * 独立复核记录（写的不审、审的不写）
  * 用法：
  *   node scripts/review-precheck.mjs record --version <v> --reviewer <name/model> --implementer <name/model> --verdict PASS|FAIL [--notes <text>] [--workspace DIR]
  *   node scripts/review-precheck.mjs check --version <v> [--workspace DIR]
@@ -96,7 +96,7 @@ if (cmd === 'record') {
     const stLog = fs.statSync(testLog);
     if (stLog.isFile()) testEvidence = `reviews/${args.version}-full-test.log（${stLog.size} 字节）`;
   } catch { /* no full-test log yet */ }
-  const md = [`# 独立复核材料包 ${args.version}`, '', `- 生成时间：${nowIso()}`, `- 仓库：${args.repo}`, `- HEAD：${git(['rev-parse', '--short', 'HEAD'])}`, `- 复核范围：${range}`, `- prepared.commits：${commits.join(', ') || '未记录'}`, `- 全量测试证据：${testEvidence}`, '', '## 复核范围提交', '', '```', log, '```', '', '## 改动文件', '', '```', files, '```', '', '## Diff 统计', '', '```', stat, '```', '', '## 复核清单（逐项确认）', '', '- [ ] 改动只在授权范围，无越界/无公版改动', '- [ ] 无新增联网/遥测/权限（或已获用户批准）', '- [ ] 定向测试 + 全量回归通过，负对照 meaningful', '- [ ] 构建 BLOCK=0/WARN=0，安装一致性核对通过', '- [ ] releaseNotes 直接陈述改动，无旧版本对比套话', '- [ ] 规格文件与 expectedEffect 已记录', '', '> 复核者需与实现者上下文/模型不同（写的不审、审的不写），结论用 `review-precheck.mjs record` 记录。', ''].join('\n');
+  const md = [`# 独立复核材料包 ${args.version}`, '', `- 生成时间：${nowIso()}`, `- 仓库：${args.repo}`, `- HEAD：${git(['rev-parse', '--short', 'HEAD'])}`, `- 复核范围：${range}`, `- prepared.commits：${commits.join(', ') || '未记录'}`, `- 全量测试证据：${testEvidence}`, '', '## 复核范围提交', '', '```', log, '```', '', '## 改动文件', '', '```', files, '```', '', '## Diff 统计', '', '```', stat, '```', '', '## 复核清单（逐项确认）', '', '- [ ] 改动只在授权范围，无越界/无无关项目改动', '- [ ] 无新增联网/遥测/权限（或已获用户批准）', '- [ ] 定向测试 + 全量回归通过，负对照 meaningful', '- [ ] 构建 BLOCK=0/WARN=0，安装一致性核对通过', '- [ ] releaseNotes 直接陈述改动，无旧版本对比套话', '- [ ] 规格文件与 expectedEffect 已记录', '', '> 复核者需与实现者上下文/模型不同（写的不审、审的不写），结论用 `review-precheck.mjs record` 记录。', ''].join('\n');
   writeTextAtomic(path.join(args.workspace, 'reviews', `${args.version}-review-packet.md`), md);
   console.log(JSON.stringify({ ok: true, version: args.version, file: `reviews/${args.version}-review-packet.md` }, null, 2));
 } else {

@@ -1,5 +1,5 @@
-// 生成/复用当日公版发版窗口的随机延迟目标时间。
-// 平台适配：公版调度仍在 11:00 / 17:00 触发（不改 cron），任务内等待随机 10–60 分钟后推送；
+// 生成/复用当日 public-release 发版窗口的随机延迟目标时间。
+// 平台适配：调度仍在 11:00 / 17:00 触发（不改 cron），任务内等待随机 10–60 分钟后推送；
 // 同一窗口目标时间不得与最近 5 天内同一窗口的目标时间相同。同一天重复运行复用原计划（幂等）。
 import {
   parseArgs, readState, writeState, shanghaiParts, shanghaiDateOffset, pad2, isoFromShanghai,

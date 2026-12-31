@@ -45,7 +45,7 @@ const id = 'TR-' + crypto.createHash('sha1').update(source + '|' + clean.slice(0
 const fixes = {
   'market-rejection': ['读取驳回原因并写入经验库 market-rejection', '保留现场与证据，不立即重提同版本；先做根因修复并升版本', '由用户确认是否重置熔断及下一窗口提审（同时提供推荐默认做法）'],
   'test-failure': ['运行受影响测试定位失败断言', '补负对照证明测试可失败', '修复实现后重跑定向 + 全量回归'],
-  'gate-failure': ['运行 node scripts/presubmit-gate.mjs .plugin-build/carlos-flow', '修复 BLOCK 项后重跑 build-plugin'],
+  'gate-failure': ['运行项目的门禁/预检命令定位 BLOCK 项', '修复 BLOCK 项后重跑门禁与构建'],
   'env-failure': ['检查路径/权限/环境依赖', '自动记录并下一窗口重试；只有确认是外部不可逆变化才问用户'],
   'no-failure': [],
   unknown: ['补充日志/报告证据并定位根因', '安排一次独立诊断或交叉复核，换一种验证/排查方法，不重复原失败操作', '修复后先定向回归、再负对照与全量回归，最后由审查记录证据'],

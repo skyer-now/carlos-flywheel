@@ -4,20 +4,31 @@ import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
 import {
-  parseArgs, readState, writeState, shanghaiParts, shanghaiDateOffset, logPath, readJsonl,
-  frictionSignature, ALERT_CATALOG, LOG_HOME, REPORTS_DIR, ensureDir, updateBacklogSentinel,
-  bumpPatchVersion, nextAutoDevTarget, releaseWindowForTarget, updatePoolSentinel, writeTextAtomic,
-} from '../adapters/public-release/_lib.mjs'
+  parseArgs, shanghaiParts, shanghaiDateOffset, logPath, readJsonl,
+  frictionSignature, ALERT_CATALOG, ensureDir, updateBacklogSentinel,
+  bumpPatchVersion, nextAutoDevTarget, releaseWindowForTarget, updatePoolSentinel,
+  resolveLogConfig, resolveWorkspace, sourceRel, writeTextAtomic,
+} from './runtime.mjs'
+import { readState, writeState } from './state-io.mjs'
 import { isTestNoiseEvent } from './log-noise.mjs'
 
 const args = parseArgs()
+const workspace = resolveWorkspace(args, process.env)
 const now = args.now ? new Date(args.now) : new Date()
 const today = args.date || shanghaiParts(now).date
-const home = args.home || LOG_HOME
-const state = readState()
-const dryRun = Boolean(args.dryRun)
 const node = typeof args.node === 'string' ? args.node : 'manual'
-
+const dryRun = Boolean(args.dryRun)
+const logConfig = resolveLogConfig({ args })
+if (!logConfig) {
+  process.stdout.write(JSON.stringify({
+    ok: true, dryRun, date: today, node, runAt: shanghaiParts(now).iso, status: 'skipped', skipped: true,
+    reason: 'log_source_not_configured', newLines: 0, alertCount: 0, p0Count: 0, p1Count: 0,
+    alerts: [], reportFile: null, silent: true, requirements: { next: 0, history: 0 }, nextVersionPlan: null,
+  }, null, 2) + '\n')
+  process.exit(0)
+}
+const home = logConfig.home
+const state = readState(workspace)
 state.sentinel = state.sentinel || {}
 const sentinel = state.sentinel
 sentinel.cursors = sentinel.cursors || {}
@@ -53,9 +64,9 @@ function addAlert(code, key, extra = {}) {
 }
 
 // —— gate-audit：损坏行、审计链断裂、负对照恢复失败、重复摩擦 ——
-const auditRel = `gate-audit/${today}.jsonl`
-const auditFile = logPath(home, 'gate-audit', today)
-const audit = readJsonl(auditFile)
+const gateRel = sourceRel(logConfig, 'gate-audit')
+const auditRel = gateRel ? `${gateRel}/${today}.jsonl` : null
+const audit = gateRel ? readJsonl(logPath(home, gateRel, today)) : { exists: false, lines: [], total: 0, valid: 0, corrupt: [] }
 const auditCursorKey = `gate-audit:${today}`
 let cursor = sentinel.cursors[auditCursorKey] || { lines: 0, lastHash: null }
 if (audit.exists && audit.total < cursor.lines) cursor = { lines: 0, lastHash: null }
@@ -64,7 +75,8 @@ const startLine = cursor.lines || 0
 // 跨天链锚点：增量续扫用游标中的 lastHash；从头扫描时用前一日最后一条可解析记录的 hash。
 let anchorHash = cursor.lines > 0 ? (cursor.lastHash || null) : null
 if (cursor.lines === 0 && audit.exists) {
-  const prev = readJsonl(logPath(home, 'gate-audit', shanghaiDateOffset(today, -1)))
+  const prevRel = sourceRel(logConfig, 'gate-audit')
+  const prev = prevRel ? readJsonl(logPath(home, prevRel, shanghaiDateOffset(today, -1))) : { exists: false, lines: [] }
   if (prev.exists) {
     for (let i = prev.lines.length - 1; i >= 0; i--) {
       const o = prev.lines[i].obj
@@ -142,9 +154,11 @@ if (audit.exists) {
 if (!dryRun) sentinel.cursors[auditCursorKey] = cursor
 
 // —— judge/events 与 gate-usage：损坏 JSON 行（P1）——
-for (const src of [{ name: 'judge', rel: 'judge/events' }, { name: 'gate-usage', rel: 'gate-usage' }]) {
-  const rel = `${src.rel}/${today}.jsonl`
-  const file = logPath(home, src.rel, today)
+for (const src of [{ name: 'judge' }, { name: 'gate-usage' }]) {
+  const configuredRel = sourceRel(logConfig, src.name)
+  if (!configuredRel) continue
+  const rel = `${configuredRel}/${today}.jsonl`
+  const file = logPath(home, configuredRel, today)
   const parsed = readJsonl(file)
   const ck = `${src.name}:${today}`
   let c = sentinel.cursors[ck] || { lines: 0 }
@@ -238,9 +252,10 @@ if (p1Requirements.length || nextVersionPlan) {
 let reportFile = null
 let reportContent = null
 if (rawAlerts.length && !dryRun) {
-  ensureDir(REPORTS_DIR)
+  const reportsDir = path.join(workspace, 'reports')
+  ensureDir(reportsDir)
   const stamp = shanghaiParts(now).time.replace(':', '')
-  reportFile = path.join(REPORTS_DIR, `sentinel-${today}-${stamp}.md`)
+  reportFile = path.join(reportsDir, `sentinel-${today}-${stamp}.md`)
   const rows = queuedSummary.map(q => `- **${q.severity} · ${q.code}**（key: \`${q.key}\`，出现 ${q.occurrences} 次${q.updated ? '，更新已有条目' : '，新入队'}）`)
   const refs = rawAlerts.flatMap(a => a.evidence.logRefs.map(r => `| ${a.code} | ${r.file} | ${r.line} | ${r.kind} | ${r.eventTs || '—'} |`))
   const content = [
@@ -307,14 +322,14 @@ if (!dryRun) {
   state.daily[today].sentinelRuns.push({ at: nowIso, node, newLines, alertCount: rawAlerts.length, p0Count: output.p0Count, p1Count: output.p1Count, reportFile: output.reportFile })
   try {
     // 先提交状态（带 CAS）；成功后再写报告与 backlog/P1 池，避免半套副作用。
-    writeState(state)
+    writeState(workspace, state, { expectRev: typeof state.rev === 'number' ? state.rev : undefined })
   } catch (err) {
     process.stdout.write(JSON.stringify({ ok: false, code: err.code || 'STATE_WRITE_FAILED', message: err.message }, null, 2) + '\n')
     process.exit(1)
   }
   if (reportFile && reportContent !== null) writeTextAtomic(reportFile, reportContent)
-  updateBacklogSentinel(state.requirements.next)
-  updatePoolSentinel(state.requirements.next, nextVersionPlan, today)
+  updateBacklogSentinel(workspace, state.requirements.next)
+  updatePoolSentinel(workspace, state.requirements.next, nextVersionPlan, today)
 }
 
 process.stdout.write(JSON.stringify(output, null, 2) + '\n')

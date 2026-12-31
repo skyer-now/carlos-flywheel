@@ -1,8 +1,7 @@
-// 节点前待实施计划扫描：只读 Cindy 会话库，收集公版相关主会话与侧边追问会话中
-// “已经形成方案但尚未实施/尚未提交”的候选，供节点人工研判后纳入候选池与 backlog。
+// 节点前待实施计划扫描：只读显式配置的本地会话库，收集项目相关会话中
+// “已经形成方案但尚未实施/尚未提交”的候选，供人工研判后纳入候选池与 backlog。
 // 输出与 state 只记录会话/消息定位、固定信号与评分，不写入用户原文、标题、凭据或本机私有路径。
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import {
@@ -22,7 +21,6 @@ const stateFile = path.join(workspaceState.workdir || path.resolve(RESEARCH_DIR,
 const repoRoot = normPath(workspaceState.repo)
 const workdirRoot = normPath(workspaceState.workdir)
 const legacyWorkdirRoot = normPath(workspaceState.legacyWorkdir || workspaceState.legacyWorkspace)
-const cindyRoot = normPath(path.dirname(path.dirname(workspaceState.repo || '')))
 
 const PLAN_TERMS = [
   ['方案', /方案/],
@@ -77,27 +75,15 @@ function isWithin(root, p) {
 function isExcludedPath(p) {
   const n = normPath(p)
   if (!n) return false
-  const markers = [process.env.CARLOS_PURE_WORKSPACE, ...(process.env.CARLOS_FLYWHEEL_EXCLUDE_PATH_MARKERS || '').split(';')]
+  const markers = [process.env.CARLOS_FLYWHEEL_PURE_WORKSPACE, ...(process.env.CARLOS_FLYWHEEL_EXCLUDE_PATH_MARKERS || '').split(';')]
     .map(normPath).filter(Boolean)
   return markers.some((m) => n === m || n.startsWith(m + '/'))
 }
 
 function resolveDbPath() {
   if (args.db) return String(args.db)
-  if (process.env.CINDY_SESSION_DB) return process.env.CINDY_SESSION_DB
-  const appData = process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming')
-  const dir = path.join(appData, 'CindyGlobal')
-  const preferred = path.join(dir, 'cindy-cmvx97v111janyg012i0nd9wo.db')
-  try {
-    if (fs.existsSync(preferred)) return preferred
-    const found = fs.readdirSync(dir)
-      .filter(f => /^cindy-.*\.db$/i.test(f))
-      .map(f => ({ file: path.join(dir, f), stat: fs.statSync(path.join(dir, f)) }))
-      .filter(x => x.stat.isFile())
-      .sort((a, b) => b.stat.size - a.stat.size || b.stat.mtimeMs - a.stat.mtimeMs)
-    if (found.length) return found[0].file
-  } catch {}
-  return preferred
+  if (process.env.CARLOS_FLYWHEEL_SESSION_DB) return process.env.CARLOS_FLYWHEEL_SESSION_DB
+  return null
 }
 
 function extractText(role, content) {
@@ -178,7 +164,7 @@ function scoreMessage({ role, text, followUp }) {
 
   // 完成报告（以完成态开头，或明确“已闭环/已全部解决”）且没有强未完成信号：不当作待实施方案。
   // 方案基线里提到历史版本“已发布/已提交”不应误判为完成报告。
-  const strippedStart = text.replace(/```cindy-ui[\s\S]*?```/g, '').trim()
+  const strippedStart = text.replace(/```[a-z0-9-]+-ui[\s\S]*?```/g, '').trim()
   const startsCompletion = /^(已按|已遵照|当前进度：|老实说：|两项工作|本轮|本次|已完成|已实现|已修复|已提交|已推送|已发布|已落地|已全部)/.test(strippedStart)
   const closedLoop = /(已闭环|已全部解决|已全部落地|代码已改好|全部高质量落地|已取得.*裁定|已按.*完成)/.test(text)
   const completionReport = !strongPending && ((implementedHint && startsCompletion) || closedLoop)
@@ -271,7 +257,7 @@ function renderReport({ date, node, at, scope, counts, candidates, triaged, erro
     `# 待实施计划扫描（${date} · 节点 ${node}）`,
     '',
     `- 扫描时间：${at}`,
-    `- 扫描范围：公版相关主会话 + 侧边追问会话（只读 Cindy 会话库；不读取专版）`,
+    `- 扫描范围：项目相关主会话 + 侧边追问会话（只读显式配置的本地会话库）`,
     `- 时间窗：最近 ${days} 天`,
     `- 会话数：${scope.mainSessions} 主 / ${scope.sideSessions} 侧聊（排除 ${scope.excludedSessions}）`,
     `- 消息数：读取 ${counts.scannedMessages} / 解析 ${counts.analyzedMessages} / 合格候选 ${counts.eligibleCandidates} / 输出 ${counts.candidateCount} / 新候选 ${counts.newCandidateCount} / 已研判排除 ${counts.triagedExcluded}`,
@@ -308,6 +294,7 @@ function renderReport({ date, node, at, scope, counts, candidates, triaged, erro
 
 function openDb() {
   const dbPath = resolveDbPath()
+  if (!dbPath) throw new Error('session_db_not_configured')
   if (!fs.existsSync(dbPath)) throw new Error('db_not_found')
   try {
     return new DatabaseSync(dbPath, { readOnly: true })
@@ -391,6 +378,10 @@ function main() {
   }
 
   const at = shanghaiParts(now).iso
+  if (!resolveDbPath()) {
+    process.stdout.write(JSON.stringify({ ok: true, skipped: true, reason: 'session_db_not_configured', dryRun, date: today, node, scannedAt: at, reportFile: null }, null, 2) + '\n')
+    return
+  }
   const reportRel = `research/${dateFileSafe(today)}-pending-plans.md`
   const reportPath = path.join(RESEARCH_DIR, `${dateFileSafe(today)}-pending-plans.md`)
   const scope = { mainSessions: 0, sideSessions: 0, excludedSessions: 0 }
@@ -415,8 +406,7 @@ function main() {
       const pathInRepo = isWithin(repoRoot, s.working_dir) || isWithin(repoRoot, s.project_dir)
       const pathInWorkdir = isWithin(workdirRoot, s.working_dir) || isWithin(workdirRoot, s.project_dir)
         || (Boolean(legacyWorkdirRoot) && (isWithin(legacyWorkdirRoot, s.working_dir) || isWithin(legacyWorkdirRoot, s.project_dir)))
-      const rootCarlos = normPath(s.working_dir) === cindyRoot && /carlos|门禁|gate|flow|工作流|插件|任务卡|mcp|遥测|体检|卡流程/i.test(s.title || '')
-      if (s.id === leadId || pathInRepo || pathInWorkdir || rootCarlos) mainById.set(s.id, s)
+      if (s.id === leadId || pathInRepo || pathInWorkdir) mainById.set(s.id, s)
     }
     const sideSessions = allSessions.filter(s => s.parent_session_id && mainById.has(s.parent_session_id) && s.source === 'side-chat')
     const included = [...mainById.values(), ...sideSessions]

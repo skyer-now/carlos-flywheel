@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Carlos Flow 专版自动开发｜结构化经验库（P0-3）
+ * Carlos Flywheel｜结构化经验库
  *
  * 真源：learnings.jsonl（追加式）；learnings.md 由 render 生成（可重建）。
  * 幂等：id 由 dedupeKey 派生，重复 add 不重复写入。

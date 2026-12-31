@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Carlos Flow 专版自动开发｜告警证据自动核验器
+ * Carlos Flywheel｜告警证据自动核验器
  *
  * 作用：
  * - 按 state.requirements.next[].evidence.logRefs 的文件/行号只读检查日志；
@@ -15,11 +15,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { shanghaiParts } from './runtime.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_WORKSPACE = path.resolve(__dirname, '..');
-const USER_HOME = process.env.USERPROFILE || process.env.HOME || '';
-const DEFAULT_LOG_HOME = process.env.CARLOS_FLOW_HOME || path.join(USER_HOME, '.carlos-flow');
+const DEFAULT_LOG_HOME = process.env.CARLOS_FLYWHEEL_LOG_HOME || null;
 
 function parseArgs(argv) {
   const out = { id: null, workspace: DEFAULT_WORKSPACE, home: DEFAULT_LOG_HOME };
@@ -159,6 +159,9 @@ export function verifyRequirementEvidence(req, opts = {}) {
   const code = String(req?.evidence?.code || req?.key || '');
   const refs = Array.isArray(req?.evidence?.logRefs) ? req.evidence.logRefs : [];
   const checks = [];
+  if (!home) {
+    return { confirmable: false, confirmed: false, verdict: 'unconfirmable', reason: 'log_home_not_configured', checks: [], checkedAt };
+  }
   const checkedAt = new Date().toISOString();
 
   if (!refs.length) {
@@ -299,6 +302,24 @@ export function verifyRequirementEvidence(req, opts = {}) {
 
   const verdict = confirmed ? 'confirmed' : (confirmable ? 'not_confirmed' : 'unconfirmable');
   return { confirmable, confirmed, verdict, reason, checks, checkedAt };
+}
+
+export function verifyRequirement(req, { home, now = new Date() } = {}) {
+  const code = req?.evidence?.code || req?.code || null;
+  const enriched = { ...req, evidence: { ...(req?.evidence || {}), code } };
+  const result = verifyRequirementEvidence(enriched, { home });
+  return {
+    ok: true,
+    requirementId: req?.id || null,
+    code,
+    severity: req?.severity || null,
+    confirmable: Boolean(result.confirmable),
+    confirmed: Boolean(result.confirmed),
+    verdict: result.verdict || 'unconfirmable',
+    reason: result.reason || '',
+    checks: Array.isArray(result.checks) ? result.checks : [],
+    checkedAt: shanghaiParts(now).iso,
+  };
 }
 
 function main() {

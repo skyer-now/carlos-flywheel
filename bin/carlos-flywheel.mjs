@@ -123,7 +123,12 @@ try {
       CARLOS_FLYWHEEL_PROJECT: p.id,
       CARLOS_FLYWHEEL_WORKSPACE: p.workspace,
       CARLOS_FLYWHEEL_REPO: p.repo,
-      ...(p.pureWorkspace ? { CARLOS_PURE_WORKSPACE: p.pureWorkspace } : {}),
+      ...(p.logHome ? { CARLOS_FLYWHEEL_LOG_HOME: p.logHome } : {}),
+      ...(Array.isArray(p.logSources) ? { CARLOS_FLYWHEEL_LOG_SOURCES: JSON.stringify(p.logSources) } : {}),
+      ...(p.sessionDb ? { CARLOS_FLYWHEEL_SESSION_DB: p.sessionDb } : {}),
+      ...(p.buildDir ? { CARLOS_FLYWHEEL_BUILD_DIR: p.buildDir } : {}),
+      ...(p.installDir ? { CARLOS_FLYWHEEL_INSTALL_DIR: p.installDir } : {}),
+      ...(p.pureWorkspace ? { CARLOS_FLYWHEEL_PURE_WORKSPACE: p.pureWorkspace } : {}),
     },
   });
   process.exit(typeof r.status === 'number' ? r.status : 1);

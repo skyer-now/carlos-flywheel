@@ -12,7 +12,7 @@ const RESOURCE_ROOT = path.resolve(__dirname, '..');
 const NEW_CLI = path.join(RESOURCE_ROOT, 'bin', 'carlos-flywheel.mjs');
 
 function parseArgs(argv) {
-  const out = { project: process.env.CARLOS_FLYWHEEL_PROJECT || 'carlos-flow-public', from: null, dataHome: null, scheduleExport: null, promptOut: null, apply: false, force: false, json: false };
+  const out = { project: process.env.CARLOS_FLYWHEEL_PROJECT || null, from: null, dataHome: null, scheduleExport: null, promptOut: null, apply: false, force: false, json: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--project') out.project = argv[++i];
@@ -32,6 +32,7 @@ function parseArgs(argv) {
 }
 
 const args = parseArgs(process.argv.slice(2));
+if (!args.project) { console.error('缺少 --project <id>（或 CARLOS_FLYWHEEL_PROJECT）'); process.exit(2); }
 const oldRoot = path.resolve(args.from || process.cwd());
 const dataHome = path.resolve(args.dataHome || process.env.CARLOS_FLYWHEEL_HOME || path.join(os.homedir(), '.carlos-flywheel'));
 const oldProjectFile = path.join(oldRoot, 'projects', `${args.project}.json`);
@@ -178,7 +179,7 @@ if (promptUpdates.length) {
   fs.writeFileSync(promptOutputFile, JSON.stringify({
     generatedAt: new Date().toISOString(),
     projectId: args.project,
-    applyVia: 'cindy_scheduler.schedule_update (id + prompt only; keep name/cron/timezone/targetSessionId/agentKind/notify unchanged)',
+    applyVia: 'scheduler update API (only id + prompt; keep name/cron/timezone/targetSessionId/agentKind/notify unchanged)',
     note: 'Use prompt field as schedule_update.prompt; do not alter other fields; verify with schedule_get afterward.',
     updates: promptUpdates,
   }, null, 2) + '\n', 'utf8');

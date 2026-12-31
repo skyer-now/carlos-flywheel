@@ -12,7 +12,7 @@ const JOURNAL = path.join(HUB, 'core', 'run-journal.mjs');
 
 function cleanEnv(extra = {}) {
   const env = { ...process.env, ...extra };
-  delete env.CARLOS_HUB_REPO;
+  delete env.CARLOS_FLYWHEEL_REPO; delete env.CARLOS_FLYWHEEL_BUILD_DIR; delete env.CARLOS_FLYWHEEL_INSTALL_DIR;
   delete env.CARLOS_FLYWHEEL_REPO;
   return env;
 }
@@ -129,7 +129,7 @@ test('节点锁 node：按槽位互斥、释放、无效槽位拒绝与 repo 记
   }
 });
 
-test('record-build：缺构建来源返回 REPO_REQUIRED，不再回落专版默认路径；显式 repo/build-dir 正常记录', () => {
+test('record-build：缺少构建目录返回 BUILD_DIR_REQUIRED；显式 build-dir 正常记录', () => {
   const ws = makeWorkspace();
   const ws2 = makeWorkspace();
   const repo = path.join(path.dirname(ws), 'record-repo');
@@ -138,17 +138,17 @@ test('record-build：缺构建来源返回 REPO_REQUIRED，不再回落专版默
     const missing = runJournal(['record-build', '--workspace', ws, '--version', '9.9.9']);
     assert.equal(missing.code, 2, missing.stderr || missing.stdout);
     assert.equal(missing.json.ok, false);
-    assert.equal(missing.json.code, 'REPO_REQUIRED');
-    assert.match(missing.json.message, /不再回落专版路径/);
+    assert.equal(missing.json.code, 'BUILD_DIR_REQUIRED');
+    assert.match(missing.json.message, /CARLOS_FLYWHEEL_BUILD_DIR/);
     const untouched = JSON.parse(fs.readFileSync(path.join(ws, 'state.json'), 'utf8'));
     assert.equal(untouched.prepared.buildInfo, undefined);
     assert.equal(untouched.rev, 0);
 
-    const repoBuild = path.join(repo, '.plugin-build', 'carlos-flow');
+    const repoBuild = path.join(repo, 'build');
     fs.mkdirSync(repoBuild, { recursive: true });
     fs.writeFileSync(path.join(repoBuild, 'package.json'), JSON.stringify({ name: 'demo', version: '9.9.9' }, null, 2) + '\n');
     fs.writeFileSync(path.join(repoBuild, 'index.js'), 'export default 1;\n');
-    const built = runJournal(['record-build', '--workspace', ws, '--version', '9.9.9', '--repo', repo, '--install-dir', path.join(path.dirname(ws), 'no-install')]);
+    const built = runJournal(['record-build', '--workspace', ws, '--version', '9.9.9', '--repo', repo, '--build-dir', repoBuild, '--install-dir', path.join(path.dirname(ws), 'no-install')]);
     assert.equal(built.code, 0, built.stderr || built.stdout);
     assert.equal(built.json.ok, true);
     assert.equal(built.json.buildDir, repoBuild);
@@ -175,23 +175,4 @@ test('record-build：缺构建来源返回 REPO_REQUIRED，不再回落专版默
     fs.rmSync(repo, { recursive: true, force: true });
     fs.rmSync(buildDir, { recursive: true, force: true });
   }
-});
-
-test('public-cutover-prompts：4 条自动调度提示词均包含节点运行锁 start/finish 且无过期目标版本', { skip: !fs.existsSync(path.join(HUB, 'docs', 'public-cutover-prompts.json')) ? 'internal docs not included in public export' : false }, () => {
-  const file = path.join(HUB, 'docs', 'public-cutover-prompts.json');
-  const j = JSON.parse(fs.readFileSync(file, 'utf8'));
-  const expected = {
-    '58abc017-c5a0-4808-a97b-ab6b75338313': '0930',
-    'd0145879-5a0b-4c7b-966c-75fadd8d3421': '1100',
-    'cea47813-d0e5-4eb7-8411-b7ea3b31ad85': '1700',
-    '2e5bf9bb-5c5d-48d8-9c4d-78d78d1c524c': '2200',
-  };
-  for (const [id, slot] of Object.entries(expected)) {
-    const prompt = j.schedules[id]?.prompt || '';
-    assert.ok(prompt.includes(`journal start --project carlos-flow-public --lock node --window ${slot}`), id);
-    assert.ok(prompt.includes('journal finish --project carlos-flow-public --run <runId>'), id);
-    assert.ok(prompt.includes('STATE_REV_MISMATCH'), id);
-  }
-  const all = Object.values(j.schedules).map((s) => s.prompt).join('\n');
-  assert.equal(all.includes('当前目标 3.24.9'), false);
 });

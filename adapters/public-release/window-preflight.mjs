@@ -328,7 +328,7 @@ function runStability() {
 }
 
 function runSelfTest() {
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'carlos-flow-preflight-selftest-'))
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'carlos-flywheel-preflight-selftest-'))
   const version = '9.9.9'
   const nowIso = '2026-12-27T09:00:00+08:00'
   const cases = []
@@ -547,7 +547,7 @@ function runSelfTest() {
       cases.push({ name: 'plan-reschedule-priority', ok: ok2, expected: { releaseAt: '2026-12-27T13:10:00+08:00', requestAt: '2026-12-27T12:05:00+08:00' }, actual: { releaseAt: rel2.startAt, requestAt: req2?.startAt || null } })
     }
 
-    // 13. 与专版提交窗口至少间隔 1 小时：冲突时发版后移。
+    // 13. 与外部项目提交窗口至少间隔 1 小时：冲突时发版后移。
     {
       const fx = createFixture('plan-pure-separation', { todayPlan: makePlan(), pureSubmitWindows: { '2026-12-27': ['2026-12-27T13:00:00+08:00'] } })
       const r = spawnSync(process.execPath, [SCRIPT, '--state', fx.stateFile, '--plan-add-temp', '--title', '临时占用', '--start', '11:00', '--end', '12:00', '--now', '2026-12-27T09:00:00+08:00'], { encoding: 'utf8', windowsHide: true })

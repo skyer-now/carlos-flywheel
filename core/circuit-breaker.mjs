@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Carlos Flow 专版自动开发｜熔断与人工确认闸门（P0-5）
+ * Carlos Flywheel｜熔断与人工确认闸门
  *
  * 口径（用户确认）：单次市场驳回即暂停自动提交并询问用户。
  * 数据：circuit.json（熔断状态）、approvals.json（审批队列）；阈值来自 state.circuitPolicy。

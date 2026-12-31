@@ -6,12 +6,11 @@ import os from 'node:os'
 import path from 'node:path'
 import crypto from 'node:crypto'
 import {
-  parseArgs, readState, writeState, WORKSPACE, LOG_HOME, TASKS_DIR, shanghaiParts, shanghaiDateOffset,
-  ALERT_CATALOG, ensureDir, tomorrow, writeTextAtomic,
-} from '../adapters/public-release/_lib.mjs'
-import { verifyRequirement } from '../adapters/public-release/_evidence.mjs'
-import { updateState as updateHubState } from './state-io.mjs'
-
+  parseArgs, shanghaiParts, shanghaiDateOffset, ensureDir, tomorrow, writeTextAtomic,
+  resolveLogConfig, resolveWorkspace,
+} from './runtime.mjs'
+import { readState, writeState, updateState as updateHubState } from './state-io.mjs'
+import { verifyRequirement } from './verify-alert-evidence.mjs'
 const TRIAGE_CATEGORIES = [
   { id: 'no-failure', re: /$^/, next: '未检测到失败信号，无需分诊' },
   { id: 'market-rejection', re: /驳回|拒绝|reject|违规|审核不通过|not approved/i, next: '读取驳回原因，写入经验库 market-rejection；单次驳回即熔断等待用户决定' },
@@ -53,7 +52,8 @@ function classifyTriage(source, rawText) {
   return { id, hit, clean, autoApproved }
 }
 
-function runFailureTriage({ source = 'reject', text = '', file = null, workspace = WORKSPACE, now = new Date(), date = null } = {}) {
+function runFailureTriage({ source = 'reject', text = '', file = null, workspace = null, now = new Date(), date = null } = {}) {
+  workspace = workspace ? path.resolve(workspace) : resolveWorkspace({}, process.env)
   if (file) {
     try { text = fs.readFileSync(file, 'utf8') } catch { throw Object.assign(new Error('FILE_UNREADABLE'), { code: 'FILE_UNREADABLE' }) }
   }
@@ -147,8 +147,9 @@ function runTriageSelfTest() {
 
 const args = parseArgs()
 const now = args.now ? new Date(args.now) : new Date()
-const workspace = args.workspace || WORKSPACE
-const home = args.home || LOG_HOME
+const workspace = resolveWorkspace(args, process.env)
+const logConfig = resolveLogConfig({ args })
+const home = logConfig ? logConfig.home : null
 const today = args.date || shanghaiParts(now).date
 const dryRun = Boolean(args.dryRun)
 if (args['triage-self-test']) { runTriageSelfTest(); process.exit(0) }
@@ -165,7 +166,7 @@ if (args.triage) {
   }
 }
 const stateFile = path.join(workspace, 'state.json')
-const state = readState(stateFile)
+const state = readState(workspace)
 const tasksDir = path.join(workspace, 'tasks')
 const indexFile = path.join(tasksDir, 'index.md')
 
@@ -332,7 +333,7 @@ if (pendingAll.length && !dryRun) {
   indexWritten = true
 }
 
-if (stateChanged && !dryRun) writeState(state, stateFile)
+if (stateChanged && !dryRun) writeState(workspace, state, { expectRev: typeof state.rev === 'number' ? state.rev : undefined })
 
 const output = {
   ok: true,

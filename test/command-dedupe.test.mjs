@@ -51,7 +51,7 @@ test('去重结构：三组同名命令只保留 core 单一入口，不再走�
   }
 });
 
-test('行为对照 daily-log-review：沿用公版输出字段、噪声过滤、自动摘要与 state 写回', () => {
+test('行为对照 daily-log-review：沿用 public-release 输出字段、噪声过滤、自动摘要与 state 写回', () => {
   const { tmp, ws, home } = setup();
   try {
     fs.writeFileSync(path.join(ws, 'state.json'), JSON.stringify({ schema: 2, rev: 0, daily: {} }, null, 2) + '\n');

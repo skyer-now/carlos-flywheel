@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Carlos Flow 专版自动开发｜统一状态读写与文件锁（P0-0 前置）
+ * Carlos Flywheel｜统一状态读写与文件锁
  *
  * 目标：
  * - 所有对 state.json 的读改写都经过文件锁 + rev 比较交换，避免丢更新；
@@ -73,7 +73,7 @@ export function writeTextAtomic(file, text) {
 }
 
 /** 递归目录清单哈希：按相对路径排序后对 `rel:sha256` 求整体 sha256。 */
-export function computeDirManifest(dir, { exclude = ['.cindy-trust.json', '.cindy'] } = {}) {
+export function computeDirManifest(dir, { exclude = [] } = {}) {
   if (!dir || !fs.existsSync(dir)) return { ok: false, code: 'DIR_MISSING', dir, files: 0, hash: null, entries: [] };
   const entries = [];
   const walk = (d) => {
@@ -97,7 +97,7 @@ export function computeDirManifest(dir, { exclude = ['.cindy-trust.json', '.cind
   return { ok: true, dir, files: entries.length, hash, entries };
 }
 
-/** 比较两个目录清单：install 允许额外存在 `.cindy-trust.json`。 */
+/** 比较两个目录清单。 */
 export function compareDirManifests(build, install) {
   const bMap = new Map((build.entries || []).map((e) => [e.rel, e.sha256]));
   const iMap = new Map((install.entries || []).map((e) => [e.rel, e.sha256]));
@@ -110,23 +110,10 @@ export function compareDirManifests(build, install) {
   }
   for (const rel of iMap.keys()) {
     if (bMap.has(rel)) continue;
-    if (rel === '.cindy-trust.json') continue;
     extra.push(rel);
   }
   const ok = missing.length === 0 && changed.length === 0 && extra.length === 0;
   return { ok, missing, changed, extra };
-}
-
-/** 解析本机插件安装目录（可用 --install-dir 或 CARLOS_FLOW_INSTALL_DIR 覆盖）。 */
-export function resolveInstallDir({ home = os.homedir(), env = process.env } = {}) {
-  if (env.CARLOS_FLOW_INSTALL_DIR) return env.CARLOS_FLOW_INSTALL_DIR;
-  const ownersRoot = path.join(home, 'AppData/Roaming/CindyGlobal/owners');
-  if (!fs.existsSync(ownersRoot)) return null;
-  for (const owner of fs.readdirSync(ownersRoot).sort()) {
-    const candidate = path.join(ownersRoot, owner, 'cindy-brain/_ns/local/carlos-flow');
-    if (fs.existsSync(candidate)) return candidate;
-  }
-  return null;
 }
 
 export function readJsonStrict(file) {

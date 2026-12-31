@@ -1,20 +1,36 @@
 // 每日日志复盘（每天最多一次）：只读昨天本机三类日志，输出聚合计数与候选提示。
-// 只有前一天确实使用过 Carlos Flow 才复盘；三处均无有效记录则 skipped，不编造日志证据。
+// 只有前一天确实有项目日志记录才复盘；未配置日志源或三类日志均无有效记录则 skipped，不编造日志证据。
 // 隐私：不输出用户原文、goal、findings、evidence、reason、命令输出或凭据。
 import fs from 'node:fs'
 import path from 'node:path'
 import {
-  parseArgs, readState, writeState, shanghaiParts, shanghaiDateOffset, logPath, readJsonl,
-  frictionSignature, LOG_SOURCES, LOG_HOME, RESEARCH_DIR, ensureDir, writeTextAtomic,
-} from '../adapters/public-release/_lib.mjs'
+  parseArgs, shanghaiParts, shanghaiDateOffset, logPath, readJsonl, frictionSignature,
+  resolveLogConfig, resolveWorkspace, sourceRel, writeTextAtomic,
+} from './runtime.mjs'
+import { updateState } from './state-io.mjs'
 import { isTestNoiseEvent } from './log-noise.mjs'
 
 const args = parseArgs()
+const workspace = resolveWorkspace(args, process.env)
 const now = args.now ? new Date(args.now) : new Date()
 const today = shanghaiParts(now).date
 const targetDate = args.date || shanghaiDateOffset(today, -1)
-const home = args.home || LOG_HOME
-
+const logConfig = resolveLogConfig({ args })
+const emptyCounts = {
+  gateAudit: { total: 0, valid: 0, corrupt: 0, byType: {}, friction: {} },
+  judgeEvents: { total: 0, valid: 0, corrupt: 0, byType: {} },
+  gateUsage: { total: 0, valid: 0, corrupt: 0, byType: {} },
+  auditChainBreaks: 0,
+}
+if (!logConfig) {
+  process.stdout.write(JSON.stringify({
+    ok: true, dryRun: Boolean(args.dryRun), today, targetDate, status: 'skipped', skipped: true,
+    reason: 'log_source_not_configured', counts: emptyCounts, candidateHints: [],
+    autoFile: `research/${today}-logs-auto.md`,
+  }, null, 2) + '\n')
+  process.exit(0)
+}
+const home = logConfig.home
 const counts = {
   gateAudit: { total: 0, valid: 0, corrupt: 0, byType: {}, friction: {} },
   judgeEvents: { total: 0, valid: 0, corrupt: 0, byType: {} },
@@ -35,7 +51,8 @@ function scan(sourceName, rel, onObj) {
   return { file, parsed: { ...parsed, noise, total: Math.max(0, parsed.total - noise), valid: Math.max(0, parsed.valid - noise) } }
 }
 
-const audit = scan('gate-audit', 'gate-audit', (obj) => {
+const auditRel = sourceRel(logConfig, 'gate-audit')
+const audit = auditRel ? scan('gate-audit', auditRel, (obj) => {
   const t = obj.type || 'unknown'
   counts.gateAudit.byType[t] = (counts.gateAudit.byType[t] || 0) + 1
   const sig = frictionSignature(obj)
@@ -44,7 +61,7 @@ const audit = scan('gate-audit', 'gate-audit', (obj) => {
     const ts = Date.parse(obj.ts)
     if (Number.isFinite(ts)) frictionEvents.push({ sig, ts })
   }
-})
+}) : { parsed: null }
 if (audit.parsed) {
   counts.gateAudit.total = audit.parsed.total
   counts.gateAudit.valid = audit.parsed.valid
@@ -58,20 +75,22 @@ if (audit.parsed) {
   }
 }
 
-const judge = scan('judge', 'judge/events', (obj) => {
+const judgeRel = sourceRel(logConfig, 'judge')
+const judge = judgeRel ? scan('judge', judgeRel, (obj) => {
   const t = obj.type || 'unknown'
   counts.judgeEvents.byType[t] = (counts.judgeEvents.byType[t] || 0) + 1
-})
+}) : { parsed: null }
 if (judge.parsed) {
   counts.judgeEvents.total = judge.parsed.total
   counts.judgeEvents.valid = judge.parsed.valid
   counts.judgeEvents.corrupt = judge.parsed.corrupt.length
 }
 
-const usage = scan('gate-usage', 'gate-usage', (obj) => {
+const usageRel = sourceRel(logConfig, 'gate-usage')
+const usage = usageRel ? scan('gate-usage', usageRel, (obj) => {
   const t = obj.type || 'unknown'
   counts.gateUsage.byType[t] = (counts.gateUsage.byType[t] || 0) + 1
-})
+}) : { parsed: null }
 if (usage.parsed) {
   counts.gateUsage.total = usage.parsed.total
   counts.gateUsage.valid = usage.parsed.valid
@@ -106,12 +125,12 @@ const candidateHints = status === 'done'
     }))
   : []
 
-const autoFile = path.join(RESEARCH_DIR, `${today}-logs-auto.md`)
+const autoFile = path.join(workspace, 'research', `${today}-logs-auto.md`)
 const lines = []
 lines.push(`# ${today} 日志复盘自动摘要（目标日 ${targetDate}）`)
 lines.push('')
 if (status === 'skipped') {
-  lines.push('日志复盘跳过：前一天未使用 Carlos Flow（三类日志均无有效记录），不编造日志证据。')
+  lines.push('日志复盘跳过：目标日未配置日志或三类日志均无有效记录，不编造日志证据。')
 } else {
   lines.push(`- 状态：done`)
   lines.push(`- gate-audit：总行 ${counts.gateAudit.total}，有效 ${counts.gateAudit.valid}，损坏 ${counts.gateAudit.corrupt}，审计链断裂 ${counts.auditChainBreaks}`)
@@ -132,7 +151,6 @@ if (status === 'skipped') {
 }
 lines.push('')
 
-const state = readState()
 const logReview = {
   status,
   targetDate,
@@ -143,12 +161,12 @@ const logReview = {
 }
 
 if (!args.dryRun) {
-  state.daily = state.daily || {}
-  state.daily[today] = state.daily[today] || { researchDone: false, releases: [], notes: '' }
-  state.daily[today].logReview = logReview
-  writeState(state)
-  ensureDir(RESEARCH_DIR)
   writeTextAtomic(autoFile, lines.join('\n'))
+  updateState(workspace, (state) => {
+    state.daily = state.daily || {}
+    state.daily[today] = state.daily[today] || { researchDone: false, releases: [], notes: '' }
+    state.daily[today].logReview = logReview
+  })
 }
 
 process.stdout.write(JSON.stringify({

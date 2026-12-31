@@ -148,7 +148,7 @@ test('run-journal：节点锁 summary 互斥、收尾释放并写 runs.jsonl 投
   }
 });
 
-test('verify-alert-evidence：公版适配层复用核心证据核验，重复摩擦阈值可确认', () => {
+test('verify-alert-evidence：public-release 适配层复用核心证据核验，重复摩擦阈值可确认', () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'carlos-flywheel-evidence-'));
   try {
     const ws = path.join(tmp, 'ws');

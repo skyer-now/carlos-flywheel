@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Carlos Flow 专版自动开发｜发布后效果复盘（P0-4）
+ * Carlos Flywheel｜发布后效果复盘
  *
  * 复用次日 state.daily[date].logReview（不重读日志、不动 sentinel 游标）。
  * 归因：按 installedAt 区间；排除 test:true；比较速率/计数并给 verdict：

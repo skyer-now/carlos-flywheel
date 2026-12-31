@@ -46,6 +46,19 @@ Carlos Flywheel 本身**不提供常驻调度器**。它提供项目配置、状
 6. carlos-flywheel journal finish --run <runId> --result skipped，释放运行锁；如发现过期锁先 `carlos-flywheel journal recover --project <project-id>` 预览再 `--apply`
 ```
 
+## 显式项目配置（日志源与宿主集成）
+
+通用项目默认**不读取任何宿主私有目录或日志**：未配置日志源时，`sentinel` 与 `log-review` 会输出 `skipped: true`（`reason: "log_source_not_configured"`），不会静默回退到其他日志目录。
+
+在项目配置（`~/.carlos-flywheel/projects/<id>.json`）中按需显式添加：
+
+- `logHome`：日志根目录绝对路径；不配置则不读取日志。
+- `logSources`（可选）：日志源数组，每项 `{ "name": "gate-audit" | "judge" | "gate-usage", "rel": "<相对目录>" }`；默认 `gate-audit`、`judge/events`、`gate-usage`。
+- `sessionDb`（可选）：待实施计划扫描的本地会话库路径；不配置时 `scan-pending-plans` 返回 `skipped`，不再默认扫描用户目录。
+- `buildDir` / `installDir` / `pureWorkspace` / `sessionId`（可选）：构建目录、安装目录与运行隔离标记，仅由项目配置显式提供。
+
+也可以在各命令上显式传参（例如 `--home`、`--workspace`）或在宿主环境变量中注入对应配置。
+
 ## 宿主接入方式
 
 - **Cindy**：在 Cindy 自动化/定时任务中设置 4 个每日 cron，每个任务的提示词使用上面的模板，并确保目标会话/项目环境能运行 `carlos-flywheel`（或 `node <flywheel-root>/bin/carlos-flywheel.mjs`）。
