@@ -4,7 +4,7 @@
   "type": "module",
   "description": "Carlos Flywheel（卡洛斯飞轮）：本地自动学习、自动开发与自动发布编排平台",
   "scripts": {
-    "test": "node --test test/hub.test.mjs test/migrate-to-flywheel.test.mjs test/state-safety.test.mjs test/public-state-atomic.test.mjs test/node-lock.test.mjs test/learning.test.mjs test/package.test.mjs test/command-dedupe.test.mjs test/generic-example.test.mjs test/public-release.test.mjs test/init.test.mjs test/observability.test.mjs test/source-isolation.test.mjs",
+    "test": "node --test test/hub.test.mjs test/migrate-to-flywheel.test.mjs test/state-safety.test.mjs test/public-state-atomic.test.mjs test/node-lock.test.mjs test/learning.test.mjs test/package.test.mjs test/command-dedupe.test.mjs test/generic-example.test.mjs test/public-release.test.mjs test/init.test.mjs test/observability.test.mjs test/source-isolation.test.mjs test/phase2-core.test.mjs test/cli-contract.test.mjs",
     "pack:check": "node scripts/check-pack.mjs",
     "check:public": "node scripts/check-public-release.mjs",
     "prepare:public": "node scripts/prepare-public-repo.mjs",
