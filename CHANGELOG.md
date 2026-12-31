@@ -22,6 +22,7 @@
 - `run-journal finish` 的预算记录与 `post-release-review` 的经验库写入失败不再静默吞掉，返回明确错误字段与退出码。
 - `worktree` 默认路径限制在项目仓库内，`remove` 失败返回非零；`sandbox` 跳过符号链接；Windows 原子重命名增加有限重试。
 - 文档改为用户视角：移除内部流程/试点记录，新增 CLI 约定、时区、锁与回滚说明，许可证说明改为通用表述。
+- 文档补充 `sandbox --cmd` 参数数组解析限制（不走 shell，不支持管道/`&&`/重定向/通配符/变量/`$()` 等复合语法，以及改用项目脚本的替代方式）与 `worktree` 默认路径/显式 `--path` 外部路径语义及风险，并同步 README、docs/cli.md 与 CLI `--help`。
 
 ### Fixed
 

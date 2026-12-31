@@ -88,6 +88,11 @@ carlos-flywheel weekly-health --project demo
 - 退出码：`0` 成功/跳过/预览；`1` 检查/运行失败；`2` 用法/配置/workflow 不支持；`3` 锁被占用；`4` 迁移目标已存在。
 - 完整约定、时区、状态层与锁/回滚说明见 [docs/cli.md](docs/cli.md)。
 
+## sandbox 与 worktree 边界
+
+- `sandbox --cmd`：在临时副本中运行并跳过符号链接；命令按**参数数组**解析（支持简单参数与引号），不经过 shell，**不支持**管道 `|`、`&&`、重定向、通配符、变量替换、`$()` 等复合语法。需要复合步骤时，把步骤写成项目脚本后运行：`carlos-flywheel sandbox --project demo --cmd "node scripts/check.mjs"`；必须用 shell 组合时请在宿主 shell 明确授权执行（不受 sandbox 隔离保护）。sandbox 不替代门禁/发布授权，不要放入凭据或外部副作用。
+- `worktree`：默认创建在项目仓库内的 `<repo>/.worktrees/carlos-worktree-<name>`（建议把 `.worktrees/` 加入 `.gitignore`）；显式 `--path <dir>` 仍允许指向项目仓库外，其清理、权限与 CI 可见性由调用方负责，存在误清理/越界风险，优先使用默认路径。`remove` 失败返回非零与明确错误码。完整说明见 [docs/cli.md](docs/cli.md)。
+
 ## 状态、锁与回滚
 
 - `state.json` 是唯一真源：所有写入经 `core/state-io.mjs` 的锁 + rev/CAS，敏感字段变更（如 `schedules`）需同步校验 `schedulesLock` 摘要。

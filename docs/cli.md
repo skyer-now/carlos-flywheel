@@ -61,6 +61,22 @@ carlos-flywheel log-review --project demo --dry-run
 - `state-rollback check` 会校验备份 schema/结构并输出 `impact.lostFields/changedFields/addedFields`；`restore --apply` 先校验再写当前快照，备份含 `schedules` 时由恢复流程重建 `schedulesLock`。若当前 `schedulesLock` 自身 digest 已损坏，普通恢复会拒绝（`SCHEDULES_LOCK_CORRUPT`）；确认后可使用 `--repair-schedules-lock` 显式修复。
 - `migrate-to-flywheel --apply --force` 会先备份目标，再把源工作区合并复制到目标（目标中源不存在的文件保留），失败自动回滚并写报告。
 
+## sandbox 与 worktree 边界
+
+### sandbox --cmd
+
+- 执行方式：在真实工作区的临时副本中运行命令，不修改真实工作区；复制时跳过 `runs`、`node_modules`、`.git`、`learnings-archive.jsonl` 和符号链接，不跟随/读取沙箱外链接目标。
+- 参数解析：`--cmd` 按参数数组解析（类似 `execFile`），支持简单参数与单/双引号包裹；首个参数为 `node` 时解析为当前 Node 可执行文件。**不经过 shell**。
+- 不支持：shell 管道 `|`、`&&`、`||`、重定向 `>`/`<`、通配符展开、变量替换、`$()` 等复合语法。
+- 需要复合命令时的替代方式：把多步操作写成项目内脚本（例如 `scripts/check.mjs`），再执行 `carlos-flywheel sandbox --project <id> --cmd "node scripts/check.mjs"`。如果确实需要 shell 管道/组合命令，请在宿主 shell 中明确授权后执行（不在 sandbox 隔离保护范围内）。
+- 边界：sandbox 用于本地副本试跑，不替代真实门禁、权限控制或发布授权；不要把凭据、外部写入或不可回滚动作放进沙箱命令。
+
+### worktree 路径语义
+
+- 默认路径：`<repo>/.worktrees/carlos-worktree-<name>`，始终位于项目仓库内；`<name>` 仅允许字母、数字、点、下划线与连字符，且不能为 `.`/`..`。建议把 `.worktrees/` 加入项目 `.gitignore`，避免未跟踪文件影响 `repo-clean` 检查。
+- 显式 `--path <dir>`：按传入路径解析/创建，**允许指向项目仓库外**；外部路径的权限、清理、磁盘占用与 CI 可见性由调用方负责，存在误清理或越界访问风险，优先使用默认路径。
+- `remove` 失败（worktree 不存在或无法移除）返回 `ok:false`、`code:"WORKTREE_REMOVE_FAILED"`，退出码非零；成功移除后才执行 `git worktree prune`。
+
 ## 时区与日期
 
 所有日期/时间输出遵循项目配置的 `timezone`（默认 `Asia/Shanghai`）。无偏移的本地 ISO 时间（如 `2026-12-31T23:30:00`）按项目时区解释；带偏移或 `Z` 的 ISO 按绝对时间解析。

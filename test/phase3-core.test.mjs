@@ -63,6 +63,13 @@ test('CLI 体验：--version、全部 FORWARD --help、中文错误提示与 pro
     assert.ok(h.stdout.includes('用法：') && h.stdout.includes('示例：'), `${cmd} --help missing usage/example`);
     assert.ok(!h.stdout.includes('See header'), `${cmd} --help still refers to header`);
   }
+  const sbHelp = runCli(['sandbox', '--help']);
+  assert.equal(sbHelp.code, 0, sbHelp.stderr);
+  assert.ok(sbHelp.stdout.includes('参数数组') && sbHelp.stdout.includes('不支持') && sbHelp.stdout.includes('管道'), sbHelp.stdout);
+  assert.ok(sbHelp.stdout.includes('scripts/check.mjs'));
+  const wtHelp = runCli(['worktree', '--help']);
+  assert.equal(wtHelp.code, 0, wtHelp.stderr);
+  assert.ok(wtHelp.stdout.includes('.worktrees/carlos-worktree-') && wtHelp.stdout.includes('--path') && wtHelp.stdout.includes('项目仓库外'), wtHelp.stdout);
   const bad = runCli(['no-such-command']);
   assert.equal(bad.code, 2);
   assert.match(bad.stderr, /错误：|错误:/);
@@ -240,6 +247,21 @@ test('文档/发布配置：README 用户视角、CHANGELOG、内部文档移除
   assert.match(readme, /5 分钟/);
   assert.match(readme, /边界/);
   assert.match(readme, /退出码/);
+  assert.match(readme, /参数数组/);
+  assert.match(readme, /不支持.*管道/);
+  assert.match(readme, /\.worktrees\/carlos-worktree-/);
+  assert.match(readme, /--path/);
+  const cliDoc = fs.readFileSync(path.join(HUB, 'docs', 'cli.md'), 'utf8');
+  assert.match(cliDoc, /sandbox --cmd/);
+  assert.match(cliDoc, /参数数组/);
+  assert.match(cliDoc, /不支持.*管道/);
+  assert.match(cliDoc, /scripts\/check\.mjs/);
+  assert.match(cliDoc, /\.worktrees\/carlos-worktree-/);
+  assert.match(cliDoc, /允许指向项目仓库外/);
+  assert.match(cliDoc, /WORKTREE_REMOVE_FAILED/);
+  const changelog = fs.readFileSync(path.join(HUB, 'CHANGELOG.md'), 'utf8');
+  assert.match(changelog, /sandbox --cmd/);
+  assert.match(changelog, /worktree/);
   assert.equal(fs.existsSync(path.join(HUB, 'CHANGELOG.md')), true);
   assert.equal(fs.existsSync(path.join(HUB, 'docs', 'cli.md')), true);
   assert.equal(fs.existsSync(path.join(HUB, 'docs', 'license-audit.md')), true);
