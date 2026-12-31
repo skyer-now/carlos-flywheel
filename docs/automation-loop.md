@@ -65,6 +65,12 @@ Carlos Flywheel 本身**不提供常驻调度器**。它提供项目配置、状
 - **OpenCode**：用 `oneday`/项目命令或系统 cron 调用 `carlos-flywheel` CLI；在 OpenCode 中可把上述模板作为自定义命令/任务说明，命令执行由 OpenCode 终端工具完成。
 - **Claude Code**：把模板写入项目 `CLAUDE.md`/自定义 slash command，并由系统 cron / launchd / Windows Task Scheduler 每日触发；需要 Claude Code 自己判断时让它调用同样的 `carlos-flywheel` 命令并回传退出码。
 
+## 时区、退出码与状态
+
+- 日期与计划输出使用项目配置的时区（默认 `Asia/Shanghai`）；可在 `init --timezone <IANA>` 指定。
+- 退出码与 `--json`/`--dry-run` 约定见 [CLI 约定](cli.md)；`overview` 健康检查有错误时退出码为 `1`。
+- 节点锁、回滚校验与显式数据源配置见 [CLI 约定](cli.md)；未配置日志源/会话库时相关命令明确 `skipped`。
+
 ## 最小验证原则
 
 - 每个节点都以真实命令输出、退出码为准；没跑过的检查不能写成已通过。

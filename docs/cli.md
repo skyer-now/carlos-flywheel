@@ -1,0 +1,66 @@
+# CLI 约定与退出码
+
+## 全局参数
+
+- `carlos-flywheel --help`：查看全局命令表与退出码。
+- `carlos-flywheel --version`：输出版本号（`carlos-flywheel <version>`）。
+- `carlos-flywheel <命令> --help`：查看该命令的用法与可复制示例；所有 `FORWARD` 子命令均支持。
+- `--project <id>`：指定项目；数据目录默认 `~/.carlos-flywheel`，可用 `CARLOS_FLYWHEEL_HOME` 覆盖。
+- `--json`：输出机器可读 JSON（`project list/show`、`verify`、`status`、`doctor`、`overview` 等；大多数子命令默认输出 JSON）。
+- `--dry-run`：只读预览，不写状态、任务、经验或报告（各命令按自身语义支持）。
+
+## 退出码策略
+
+| 退出码 | 含义 |
+|---|---|
+| `0` | 成功；或明确跳过（例如未配置日志源/会话库）；或 `--dry-run` 完成 |
+| `1` | 检查失败、健康检查有错误、运行失败或辅助动作失败（输出含 `ok:false` 与错误说明） |
+| `2` | 用法/配置错误、未知命令、当前 workflow 不支持该适配器命令 |
+| `3` | 运行锁被占用（`LOCK_HELD`） |
+| `4` | 迁移目标已存在且未传 `--force`（`DEST_EXISTS`） |
+
+`overview` 是只读状态看板：健康检查无错误时退出 `0`，存在错误（`doctor` 级别 error）时仍输出看板但退出 `1`；只有警告时退出 `0`。`doctor` 存在错误时退出 `1`，只有警告时退出 `0`。
+
+## 常用命令示例
+
+```bash
+carlos-flywheel --version
+carlos-flywheel --help
+carlos-flywheel task add --help
+carlos-flywheel init --repo <repo-path> --id demo --dry-run
+carlos-flywheel verify --project demo --json
+carlos-flywheel doctor --project demo --json
+carlos-flywheel overview --project demo
+carlos-flywheel learn add --project demo --type lesson --summary "先复现再修复，补负对照"
+carlos-flywheel task add --project demo --title "补充验收测试" --priority P1
+carlos-flywheel journal start --project demo --lock summary --window 11:00
+carlos-flywheel sentinel --project demo --dry-run
+carlos-flywheel log-review --project demo --dry-run
+```
+
+## 项目配置与显式数据源
+
+项目配置位于 `<CARLOS_FLYWHEEL_HOME>/projects/<id>.json`。除 `id/name/repo/workspace/workflow/timezone` 外，可选字段：
+
+- `logHome` / `logSources`：显式日志根目录与日志源映射；未配置时 `sentinel`、`log-review` 返回 `skipped:true`、`reason:"log_source_not_configured"`，不会回退读取用户主目录日志。
+- `sessionDb`：显式本地会话库路径；未配置时 `scan-pending-plans` 返回 `skipped:true`、`reason:"session_db_not_configured"`。
+- `buildDir` / `installDir` / `pureWorkspace`：构建目录、安装目录与隔离标记，仅由显式配置提供。
+- `timezone`：项目时区（IANA 名称，默认 `Asia/Shanghai`），CLI 会注入到子进程用于日期、运行记录与调度计划。
+
+`scan-pending-plans` 的会话库读取依赖 `node:sqlite`，属于可选适配器能力：核心 CLI 支持 Node.js `>=20`；使用该适配器需要 Node.js `>=22.5`（缺少时返回明确的 `node_sqlite_unavailable` 说明，不影响其他命令）。
+
+## 工作流
+
+- `generic`：不绑定发布平台；所有核心命令可用，适配器专用命令会返回结构化 `WORKFLOW_ADAPTER_MISSING` 说明。
+- `public-release`：在 `generic` 基础上启用 `adapters/public-release/` 下的窗口、发布核验等命令。
+
+## 状态、锁与回滚
+
+- `state.json` 是唯一真源；所有核心写入经 `core/state-io.mjs` 的进程间文件锁 + rev/CAS + 调度锁校验。
+- `task-graph`、`learnings`、`circuit-breaker` 与 approvals 的读改写使用统一 TTL 锁，过期锁在 guard 校验 holder 后原子接管；`refresh/release` 校验 holder，不误删接管后的新锁。
+- `state-rollback check` 会校验备份 schema/结构并输出 `impact.lostFields/changedFields/addedFields`；`restore --apply` 先校验再写当前快照，备份含 `schedules` 时由恢复流程重建 `schedulesLock`。若当前 `schedulesLock` 自身 digest 已损坏，普通恢复会拒绝（`SCHEDULES_LOCK_CORRUPT`）；确认后可使用 `--repair-schedules-lock` 显式修复。
+- `migrate-to-flywheel --apply --force` 会先备份目标，再把源工作区合并复制到目标（目标中源不存在的文件保留），失败自动回滚并写报告。
+
+## 时区与日期
+
+所有日期/时间输出遵循项目配置的 `timezone`（默认 `Asia/Shanghai`）。无偏移的本地 ISO 时间（如 `2026-12-31T23:30:00`）按项目时区解释；带偏移或 `Z` 的 ISO 按绝对时间解析。

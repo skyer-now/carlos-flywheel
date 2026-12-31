@@ -1,107 +1,114 @@
 # Carlos Flywheel（卡洛斯飞轮）
 
-本地自动学习、自动开发与自动发布编排平台。  
-**定位**：面向需要持续维护代码项目的开发者，本地运行、状态可核对、发布可追溯；可独立使用，**可选**集成 Carlos Flow 做门禁/验证，不依赖 Carlos Flow。
+本地优先的自动学习、自动开发与自动发布编排工具：把项目的验证/发布流程固化成可重复执行的循环，状态可核对、发布可追溯。可独立使用，也可选接入外部门禁/验证提供方。
 
-> 曾用暂名 Carlos Hub；2026-12-30 正式定名 Carlos Flywheel（卡洛斯飞轮）。入口为 `bin/carlos-flywheel.mjs`，环境变量统一为 `CARLOS_FLYWHEEL_*`。
->
-> GitHub：<https://github.com/skyer-now/carlos-flywheel> · npm：`carlos-flywheel` · License：Apache-2.0
+- GitHub：<https://github.com/skyer-now/carlos-flywheel>
+- npm：`carlos-flywheel`
+- 许可证：Apache-2.0（见 [LICENSE](LICENSE) 与 [NOTICE](NOTICE)）
+- 版本变化见 [CHANGELOG.md](CHANGELOG.md)
 
-## 核心闭环
+## 适合与不适合
 
-- **自动学习**：日志复盘、哨兵、告警证据核验、失败分诊、经验库/案例库、发布后效果复盘、周报
-- **自动开发**：待实施计划扫描、候选评分、规格、任务图、运行锁、熔断、沙箱/worktree、独立复核
-- **自动发布**：随机窗口、今日计划、窗口预检、门禁、CI 等待、tag/npm 发布、发布后核验
-- **可选集成**：Carlos Flow（验证/门禁 provider）、Cindy、OpenCode、GitHub Actions、npm
+**适合**：需要长期维护的代码项目、希望把“学习→任务→验证→发布→复盘”流程本地化并可审计的个人或小团队、希望在宿主定时任务中运行统一 CLI 的项目。
 
-## 安装与 5 分钟上手
+**不适合**：云托管编码 Agent、SaaS 控制台、带遥测的远程平台、或希望工具自动替你决定外发/发布授权的场景。
 
-发布后可通过 npm 安装（当前仓库已按公开发布准备）：
+**边界**：
+
+- 不提供常驻调度器；由宿主（如 Cindy、OpenCode、Claude Code）或系统 cron / Task Scheduler / launchd 触发。
+- 发布、推送、删除、费用与账号动作始终以项目工作流和你的授权为准；工具只记录和核验，不绕过授权。
+- 状态与运行数据默认在 `~/.carlos-flywheel`（可用 `CARLOS_FLYWHEEL_HOME` 覆盖），与源码仓库分离；运行前建议备份数据目录。
+- 核心 CLI 要求 Node.js `>=20`；可选的 `scan-pending-plans` 会话库适配器需要 Node.js `>=22.5`（`node:sqlite`），未安装时返回明确错误说明。
+
+## 5 分钟上手（已实测路径）
+
+安装（发布后）：
 
 ```bash
 npm install -g carlos-flywheel
+carlos-flywheel --version
 carlos-flywheel --help
 ```
 
-未安装前可在源码目录用 `node bin/carlos-flywheel.mjs` 代替 `carlos-flywheel`。准备一个真实 Git 仓库后，完整可复制流程如下：
+在源码目录可直接用 `node bin/carlos-flywheel.mjs` 代替 `carlos-flywheel`。准备一个真实 Git 仓库后：
 
 ```bash
-# 默认数据目录为 ~/.carlos-flywheel；可用 CARLOS_FLYWHEEL_HOME 覆盖
-carlos-flywheel init --repo <repo-path> --dry-run   # 可选：预览将创建的项目/工作区
-carlos-flywheel init --repo <repo-path>             # 生成项目配置、工作区、state.json v2 与 RUNBOOK
+# 1) 预览将创建的目录与配置（不写盘）
+carlos-flywheel init --repo <repo-path> --dry-run
 
+# 2) 正式初始化：创建项目配置、工作区、state.json v2 与 RUNBOOK
+carlos-flywheel init --repo <repo-path> --id demo
+
+# 3) 核对项目与健康状态
 carlos-flywheel project list
-carlos-flywheel project show <project-id>
-carlos-flywheel verify --project <project-id>
-carlos-flywheel doctor --project <project-id>       # 只读健康检查
-carlos-flywheel overview --project <project-id>     # 一屏状态看板
+carlos-flywheel project show demo
+carlos-flywheel verify --project demo --json
+carlos-flywheel doctor --project demo --json
+carlos-flywheel overview --project demo
 
-carlos-flywheel learn add --project <project-id> --type lesson --summary "先复现再修复，补负对照"
-carlos-flywheel learn list --project <project-id> --status open
-
-carlos-flywheel task add --project <project-id> --title "首个可验证任务" --priority P1
-carlos-flywheel task list --project <project-id>
-
-carlos-flywheel journal start --project <project-id> --lock summary --window 11:00
+# 4) 走一次学习/任务/运行记录闭环（无需外部集成）
+carlos-flywheel learn add --project demo --type lesson --summary "先复现再修复，补负对照"
+carlos-flywheel learn list --project demo --status open
+carlos-flywheel task add --project demo --title "补充验收测试" --priority P1
+carlos-flywheel task list --project demo
+carlos-flywheel journal start --project demo --lock summary --window 11:00
 # 记下输出中的 runId，然后：
-carlos-flywheel journal finish --project <project-id> --run <runId> --result skipped
-# 异常恢复：默认只看过期锁，确认后加 --apply 清理
-carlos-flywheel journal recover --project <project-id>
+carlos-flywheel journal finish --project demo --run <runId> --result skipped
 
-carlos-flywheel weekly-health --project <project-id>
-carlos-flywheel sentinel --project <project-id> --dry-run
+# 5) 只读日志/发布检查（未配置日志源或会话库时会明确 skipped）
+carlos-flywheel sentinel --project demo --dry-run
+carlos-flywheel log-review --project demo --dry-run
+carlos-flywheel weekly-health --project demo
 ```
 
-- 完整示例见 [examples/README.md](examples/README.md)
-- 通用 RUNBOOK 模板见 [templates/generic-RUNBOOK.md](templates/generic-RUNBOOK.md)，示例见 [examples/generic-runbook.example.md](examples/generic-runbook.example.md)
-- 自动循环接入（Cindy / OpenCode / Claude Code 每日 4 节点模板）见 [docs/automation-loop.md](docs/automation-loop.md)
-- OpenCode 调用说明见 [docs/opencode-cli.md](docs/opencode-cli.md)
+`verify` 会校验配置、仓库、state 结构、RUNBOOK 命令契约（引用 `carlos-flywheel` 命令必须真实存在）与核心脚本；`doctor` 额外检查 JSONL、运行锁、报告与 `schedulesLock.digest`。`overview` 健康检查有错误时仍显示看板，但退出码为 `1`。
+
+更多示例见 [examples/README.md](examples/README.md)；所有子命令帮助可用 `carlos-flywheel <命令> --help` 查看。
+
+## 核心能力
+
+- **自动学习**：日志复盘（`log-review`）、实时哨兵（`sentinel`）、告警证据核验（`verify-alert`）、失败分诊（`triage`）、经验库/案例库、发布后效果复盘（`post-release`）、周报（`weekly-health`）。
+- **自动开发**：待实施计划扫描（`scan-pending-plans`，需显式配置会话库）、候选评分（`score-pool`）、规格/任务图（`spec`/`task`）、运行记录与锁（`journal`）、熔断与审批（`circuit`）、沙箱/worktree（`sandbox`/`worktree`）、独立复核（`review`）。
+- **自动发布**（`public-release` 工作流）：发版窗口与今日计划（`release-jitter`/`window-preflight`）、发布后核验（`verify-release`）。
+- **可选集成**：外部门禁/验证提供方、宿主自动循环、GitHub Actions、npm。
+
+## 项目配置与数据源
+
+项目配置位于 `<CARLOS_FLYWHEEL_HOME>/projects/<id>.json`，常用字段：
+
+- 必填：`id`、`name`、`repo`（Git 仓库绝对路径）、`workspace`（数据工作区绝对路径）、`workflow`（`generic` 或 `public-release`）、`timezone`（IANA 时区，默认 `Asia/Shanghai`）。
+- 可选显式数据源：`logHome`、`logSources`、`sessionDb`、`buildDir`、`installDir`、`pureWorkspace`。未配置时相关命令返回 `skipped:true` 与原因，不会隐式读取用户主目录日志或会话库。
+
+环境变量：`CARLOS_FLYWHEEL_HOME`（数据根目录）、`CARLOS_FLYWHEEL_PROJECT`（默认项目）、`CARLOS_FLYWHEEL_TIMEZONE`（时区，默认 `Asia/Shanghai`）。时区可在 `init --timezone <IANA>` 指定。
+
+## CLI 约定
+
+- `carlos-flywheel --version`、`--help`、`<命令> --help`。
+- 统一支持 `--project <id>`、`--json`、`--dry-run`（具体命令语义见帮助）。
+- 退出码：`0` 成功/跳过/预览；`1` 检查/运行失败；`2` 用法/配置/workflow 不支持；`3` 锁被占用；`4` 迁移目标已存在。
+- 完整约定、时区、状态层与锁/回滚说明见 [docs/cli.md](docs/cli.md)。
+
+## 状态、锁与回滚
+
+- `state.json` 是唯一真源：所有写入经 `core/state-io.mjs` 的锁 + rev/CAS，敏感字段变更（如 `schedules`）需同步校验 `schedulesLock` 摘要。
+- 任务图、经验库、熔断与审批队列的读改写使用统一 TTL 文件锁；过期锁在守护校验 holder 后原子接管，避免多进程丢更新。
+- `state-rollback check` 会校验备份结构/schema 并报告将丢失/变更的字段；`restore --apply` 先校验再写快照，并重建 `schedulesLock`。当前调度锁摘要已损坏时可用 `--repair-schedules-lock` 显式修复。
+- 发布适配层仅保留旧状态快照指纹兼容包装，实际写入仍委托核心状态层。
 
 ## 目录
 
-- `core/`：共享内核脚本（状态/锁、任务、运行日志、学习、证据、发布支撑）
-- `adapters/<workflow>/`：工作流适配脚本（当前 `public-release/`）与共享辅助模块
-- `bin/carlos-flywheel.mjs`：统一入口 CLI（npm bin：`carlos-flywheel`）
-- `lib/`：CLI 模块（项目配置/验证/状态查询与命令表）
-- `scripts/migrate-to-flywheel.mjs`：旧 Hub 目录/数据目录 → Flywheel 数据目录迁移（默认 dry-run）
-- `templates/`：generic 工作流 RUNBOOK 模板（`carlos-flywheel init` 使用）
-- `docs/`：5 分钟上手/自动循环接入、OpenCode CLI、许可证审计、同名命令合并记录、run-journal 试点说明
-- `examples/`：不依赖 Carlos Flow 的最小示例
-- 运行数据不在源码仓库中：默认在 `CARLOS_FLYWHEEL_HOME`（默认 `~/.carlos-flywheel`），按项目隔离。
+- `bin/carlos-flywheel.mjs`：统一 CLI 入口。
+- `core/`：共享内核（状态/锁、任务、经验、日志、证据、发布支撑、npm 调用）。
+- `lib/cli/`：CLI 命令表、帮助、项目配置、验证/健康/看板。
+- `adapters/public-release/`：可选发布工作流适配脚本。
+- `scripts/migrate-to-flywheel.mjs`：旧数据目录迁移（默认 dry-run；`--apply` 写报告，失败回滚）。
+- `templates/`、`examples/`：通用 RUNBOOK 模板与最小示例。
+- `docs/`：CLI 约定、自动循环接入、OpenCode 调用、许可证说明；`CHANGELOG.md` 记录版本变化。
 
-## 常用命令
+## 自动化接入
 
-```bash
-carlos-flywheel init --repo <repo-path>
-carlos-flywheel project list
-carlos-flywheel project show <project-id>
-carlos-flywheel verify --project <project-id>
-carlos-flywheel status --project <project-id>
-carlos-flywheel doctor --project <project-id>
-carlos-flywheel overview --project <project-id>
-
-carlos-flywheel learn list --project <project-id>
-carlos-flywheel task list --project <project-id>
-carlos-flywheel journal start --project <project-id> --lock summary --window 11:00
-carlos-flywheel circuit check --project <project-id>
-carlos-flywheel sentinel --project <project-id> --dry-run
-carlos-flywheel log-review --project <project-id> --dry-run
-carlos-flywheel weekly-health --project <project-id>
-```
-
-## 与 Carlos Flow 的关系
-
-- **Carlos Flow**：单次 AI 改动的门禁/验收证据层（作用域、真实验证、负对照、复核、审计、还原计划）。
-- **Carlos Flywheel**：跨任务、跨版本的自动学习/开发/发布编排平台。
-- 关系：**Flow 管住一次改动，Flywheel 驱动持续循环**；Flywheel 可选接入 Flow，也可独立用通用测试/验证运行。
-
-## 边界
-
-- Flywheel 不替代 Carlos Flow 门禁内核，但可作为独立产品运行。
-- 发布/外部动作仍受项目工作流和宿主授权控制，不绕过隐私过滤与门禁。
-- Flywheel 自身不提供常驻调度器；定时触发由宿主或系统定时器负责。
-- 数据目录默认 `~/.carlos-flywheel`，升级或迁移前建议备份该目录。
+Flywheel 不常驻调度；在宿主的每日定时任务中调用上述 CLI 即可。每日节点模板与宿主接入方式见 [docs/automation-loop.md](docs/automation-loop.md)，OpenCode 示例见 [docs/opencode-cli.md](docs/opencode-cli.md)。
 
 ## 许可证
 
-Apache-2.0，见 `LICENSE` 与 `NOTICE`；许可证审计见 `docs/license-audit.md`。
+Apache-2.0。第三方/可选集成的许可证边界见 [docs/license-audit.md](docs/license-audit.md)。

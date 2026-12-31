@@ -1,0 +1,38 @@
+# Changelog
+
+本项目遵循语义化版本的发布记录；README 只描述当前使用方式，版本变化记录在此。
+
+## Unreleased
+
+### Added
+
+- CLI 增加 `--version`，所有子命令 `--help` 输出用法与示例；统一 `--json` / `--dry-run` 与退出码说明。
+- 项目时区配置（默认 `Asia/Shanghai`）贯穿日期、运行记录、调度与计划输出。
+- `state-rollback` 支持 `--repair-schedules-lock` 显式修复损坏的调度锁摘要；`doctor` 与 `verify` 一致校验 `schedulesLock.digest`。
+- 新增 `core/npm-runner.mjs`：跨平台 npm 调用去除 `shell:true` 字符串拼接，并兼容解析 `npm pack --dry-run --json` 的多段/带提示输出。
+- CI 增加 Windows + Linux 矩阵与多 Node 版本测试；`prepublishOnly` 先运行 `npm test`。
+
+### Changed
+
+- 状态层边界明确：`core/state-io.mjs` 负责唯一锁/CAS/调度锁实现，发布适配层仅保留状态快照指纹兼容包装。
+- 文件锁统一使用带 TTL 与陈旧锁回收的实现；任务图、经验库、熔断与审批队列多进程读写不丢更新。
+- `verify`/`init` 对未知 workflow 一致拒绝；只保留有效 workflow 集合。
+- `overview` 在健康检查有错误时返回 `ok:false` 与退出码 `1`。
+- `migrate-to-flywheel --apply` 始终落盘迁移报告，递归重写 state 内旧路径，失败自动回滚；`--force` 明确为备份后合并语义。
+- `run-journal finish` 的预算记录与 `post-release-review` 的经验库写入失败不再静默吞掉，返回明确错误字段与退出码。
+- `worktree` 默认路径限制在项目仓库内，`remove` 失败返回非零；`sandbox` 跳过符号链接；Windows 原子重命名增加有限重试。
+- 文档改为用户视角：移除内部流程/试点记录，新增 CLI 约定、时区、锁与回滚说明，许可证说明改为通用表述。
+
+### Fixed
+
+- `npm pack` JSON 解析兼容新版 npm 输出。
+- `verify-release` 与窗口预检的 npm 调用使用参数数组与跨平台可执行路径。
+- `scan-pending-plans` 的 `node:sqlite` 依赖延迟加载，缺失时返回可操作错误，核心 CLI 不再因该模块不可用而失败。
+
+## 0.1.1
+
+- 状态锁与原子写、日志噪声过滤、运行锁与可观测性（`doctor` / `overview` / `journal recover`）、公开包与隐私扫描、npm 首次发布。
+
+## 0.1.0
+
+- 初始公开版本：本地优先的自动学习、自动开发、自动发布编排框架；通用项目 `init`、共享内核、public-release 可选适配器与示例。

@@ -23,9 +23,9 @@ export const PUBLIC_PATHS = [
   'test',
   'docs/opencode-cli.md',
   'docs/license-audit.md',
-  'docs/duplicate-commands.md',
-  'docs/run-journal-pilot.md',
+  'docs/cli.md',
   'docs/automation-loop.md',
+  'CHANGELOG.md',
   'examples',
   'templates',
 ];
@@ -85,9 +85,7 @@ export const INTERNAL_TERM_RULES = [
   { id: 'internal-legacy-word-a', re: new RegExp(_j('公', '版')) },
   { id: 'internal-legacy-word-b', re: new RegExp(_j('专', '版')) },
 ];
-const INTERNAL_ALLOW = {
-  'docs/license-audit.md': new Set(['internal-legacy-repo']),
-};
+const INTERNAL_ALLOW = {};
 
 export function scanContent(text, privateTerms = null, options = {}) {
   const s = String(text || '');
