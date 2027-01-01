@@ -2,9 +2,9 @@
 /**
  * 自动开发｜规格文件（P1，借鉴 OpenSpec/Spec Kit）
  * 用法：
- *   node scripts/spec.mjs create --version <v> --problem <text> --evidence <text> --acceptance <text> --expected-effect <text> [--risk <text>] [--workspace DIR]
- *   node scripts/spec.mjs check --version <v>
- *   node scripts/spec.mjs list
+ *   node core/spec.mjs create --version <v> --problem <text> --evidence <text> --acceptance <text> --expected-effect <text> [--risk <text>] [--workspace DIR]
+ *   node core/spec.mjs check --version <v>
+ *   node core/spec.mjs list
  */
 import fs from 'node:fs';
 import path from 'node:path';

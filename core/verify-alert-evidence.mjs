@@ -9,8 +9,8 @@
  * - 不修改日志、不修改 state、不修改 prepared/版本/构建。
  *
  * 用法：
- *   node scripts/verify-alert-evidence.mjs --id <requirement-id> [--workspace DIR] [--home DIR]
- *   node scripts/verify-alert-evidence.mjs [--workspace DIR] [--home DIR]
+ *   node core/verify-alert-evidence.mjs --id <requirement-id> [--workspace DIR] [--home DIR]
+ *   node core/verify-alert-evidence.mjs [--workspace DIR] [--home DIR]
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -29,7 +29,7 @@ function parseArgs(argv) {
     else if (a === '--workspace') out.workspace = argv[++i] || out.workspace;
     else if (a === '--home') out.home = argv[++i] || out.home;
     else if (a === '--help' || a === '-h') {
-      console.log('Usage: node scripts/verify-alert-evidence.mjs [--id ID] [--workspace DIR] [--home DIR]');
+      console.log('Usage: node core/verify-alert-evidence.mjs [--id ID] [--workspace DIR] [--home DIR]');
       process.exit(0);
     } else {
       console.error(`Unknown argument: ${a}`);

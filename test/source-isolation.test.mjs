@@ -13,7 +13,7 @@ const CLI = path.join(ROOT, 'bin', 'carlos-flywheel.mjs');
 
 function cleanEnv(extra = {}) {
   const env = { ...process.env };
-  for (const k of ['CARLOS_FLYWHEEL_LOG_HOME', 'CARLOS_FLYWHEEL_LOG_SOURCES', 'CARLOS_FLYWHEEL_SESSION_DB', 'CARLOS_FLYWHEEL_PROJECT', 'CARLOS_FLYWHEEL_WORKSPACE', 'CARLOS_FLYWHEEL_REPO', 'CARLOS_FLYWHEEL_PURE_WORKSPACE']) delete env[k];
+  for (const k of ['CARLOS_FLYWHEEL_LOG_HOME', 'CARLOS_FLYWHEEL_LOG_SOURCES', 'CARLOS_FLYWHEEL_SESSION_DB', 'CARLOS_FLYWHEEL_PROJECT', 'CARLOS_FLYWHEEL_WORKSPACE', 'CARLOS_FLYWHEEL_REPO']) delete env[k];
   return { ...env, ...extra };
 }
 function run(args, env) {

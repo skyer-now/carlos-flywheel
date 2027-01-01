@@ -139,7 +139,7 @@ test('verify/doctor 一致校验 schedulesLock digest；项目时区驱动日期
 
     const cfg = JSON.parse(fs.readFileSync(path.join(env.CARLOS_FLYWHEEL_HOME, 'projects', 'tzproj.json'), 'utf8'));
     assert.equal(cfg.timezone, 'UTC');
-    const start = runCli(['journal', 'start', '--project', 'tzproj', '--lock', 'summary', '--window', '11:00'], env);
+    const start = runCli(['journal', 'start', '--project', 'tzproj', '--lock', 'summary', '--window', '11:00', '--json'], env);
     assert.equal(start.code, 0, start.stderr || start.stdout);
     const expectedUtcDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'UTC', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
     assert.equal(start.json.date, expectedUtcDate);

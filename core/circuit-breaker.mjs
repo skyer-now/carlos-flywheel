@@ -6,12 +6,12 @@
  * 数据：circuit.json（熔断状态）、approvals.json（审批队列）；阈值来自 state.circuitPolicy。
  *
  * 用法：
- *   node scripts/circuit-breaker.mjs check [--workspace DIR] [--now ISO]
- *   node scripts/circuit-breaker.mjs record --event submit-result --result approved|rejected|failed|needs_attention|env_error --submission-id <id>
- *   node scripts/circuit-breaker.mjs trip --rule <id> --reason <text>
- *   node scripts/circuit-breaker.mjs reset --rule <id> --by user --note <text> [--request-id <id>] [--answer-text <text>]
- *   node scripts/circuit-breaker.mjs request-approval --kind <kind> --summary <text> --request-id <id>
- *   node scripts/circuit-breaker.mjs resolve-approval --id <id> --decision approved|denied --by user --request-id <id> --answer-text <text>
+ *   node core/circuit-breaker.mjs check [--workspace DIR] [--now ISO]
+ *   node core/circuit-breaker.mjs record --event submit-result --result approved|rejected|failed|needs_attention|env_error --submission-id <id>
+ *   node core/circuit-breaker.mjs trip --rule <id> --reason <text>
+ *   node core/circuit-breaker.mjs reset --rule <id> --by user --note <text> [--request-id <id>] [--answer-text <text>]
+ *   node core/circuit-breaker.mjs request-approval --kind <kind> --summary <text> --request-id <id>
+ *   node core/circuit-breaker.mjs resolve-approval --id <id> --decision approved|denied --by user --request-id <id> --answer-text <text>
  */
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -53,7 +53,7 @@ function parseArgs(argv) {
     else if (a === '--decision') out.decision = argv[++i];
     else if (a === '--minutes') out.minutes = Number(argv[++i]);
     else if (a === '--cost') out.cost = Number(argv[++i]);
-    else if (a === '--help' || a === '-h') { console.log('See header of scripts/circuit-breaker.mjs'); process.exit(0); }
+    else if (a === '--help' || a === '-h') { console.log('运行 carlos-flywheel --help 查看全局命令，或 carlos-flywheel <命令> --help 查看子命令用法'); process.exit(0); }
     else { console.error('Unknown argument: ' + a); process.exit(2); }
   }
   return out;

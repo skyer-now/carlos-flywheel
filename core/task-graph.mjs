@@ -4,14 +4,14 @@
  * 真源：task-graph.jsonl；视图：tasks/graph.md；与 state.requirements.next 同步。
  *
  * 用法：
- *   node scripts/task-graph.mjs sync [--workspace DIR]
- *   node scripts/task-graph.mjs add --title <text> --priority P0|P1|P2 [--deps id1,id2] [--source ...] [--evidence file:line]
- *   node scripts/task-graph.mjs list [--status queued|in_progress|done] [--priority P0]
- *   node scripts/task-graph.mjs next [--claim --by <runId>]
- *   node scripts/task-graph.mjs show <id>
- *   node scripts/task-graph.mjs claim --id <id> --by <runId|session>
- *   node scripts/task-graph.mjs update --id <id> --status <status> [--outcome <text>] [--attempt]
- *   node scripts/task-graph.mjs render
+ *   node core/task-graph.mjs sync [--workspace DIR]
+ *   node core/task-graph.mjs add --title <text> --priority P0|P1|P2 [--deps id1,id2] [--source ...] [--evidence file:line]
+ *   node core/task-graph.mjs list [--status queued|in_progress|done] [--priority P0]
+ *   node core/task-graph.mjs next [--claim --by <runId>]
+ *   node core/task-graph.mjs show <id>
+ *   node core/task-graph.mjs claim --id <id> --by <runId|session>
+ *   node core/task-graph.mjs update --id <id> --status <status> [--outcome <text>] [--attempt]
+ *   node core/task-graph.mjs render
  */
 import fs from 'node:fs';
 import path from 'node:path';

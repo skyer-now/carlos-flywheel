@@ -6,12 +6,12 @@
  * 幂等：id 由 dedupeKey 派生，重复 add 不重复写入。
  *
  * 用法：
- *   node scripts/learnings.mjs add --type <type> --summary <text> [--task-id <taskId>] [--direction] [--version] [--requirement-id] [--submission-id] [--release-id] [--evidence file:line] [--tags a,b] [--revisit-when YYYY-MM-DD] [--source-run id]
- *   node scripts/learnings.mjs list [--status open] [--type t] [--tag x] [--task-id <taskId>]
- *   node scripts/learnings.mjs search --query <text>
- *   node scripts/learnings.mjs render
- *   node scripts/learnings.mjs mark --id L-xxxx --status applied|superseded --by <version> [--superseded-by L-yyyy]
- *   node scripts/learnings.mjs prune --older-than 90d --status superseded [--apply]
+ *   node core/learnings.mjs add --type <type> --summary <text> [--task-id <taskId>] [--direction] [--version] [--requirement-id] [--submission-id] [--release-id] [--evidence file:line] [--tags a,b] [--revisit-when YYYY-MM-DD] [--source-run id]
+ *   node core/learnings.mjs list [--status open] [--type t] [--tag x] [--task-id <taskId>]
+ *   node core/learnings.mjs search --query <text>
+ *   node core/learnings.mjs render
+ *   node core/learnings.mjs mark --id L-xxxx --status applied|superseded --by <version> [--superseded-by L-yyyy]
+ *   node core/learnings.mjs prune --older-than 90d --status superseded [--apply]
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -49,7 +49,7 @@ function parseArgs(argv) {
     else if (a === '--query') out.query = argv[++i];
     else if (a === '--older-than') out.olderThan = argv[++i];
     else if (a === '--apply') out.apply = true;
-    else if (a === '--help' || a === '-h') { console.log('See header of scripts/learnings.mjs'); process.exit(0); }
+    else if (a === '--help' || a === '-h') { console.log('运行 carlos-flywheel --help 查看全局命令，或 carlos-flywheel <命令> --help 查看子命令用法'); process.exit(0); }
     else { console.error('Unknown argument: ' + a); process.exit(2); }
   }
   return out;

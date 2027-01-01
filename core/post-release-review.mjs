@@ -7,7 +7,7 @@
  *   effective | ineffective | inconclusive
  *
  * 用法：
- *   node scripts/post-release-review.mjs [--date YYYY-MM-DD] [--workspace DIR] [--dry-run]
+ *   node core/post-release-review.mjs [--date YYYY-MM-DD] [--workspace DIR] [--dry-run]
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -25,7 +25,7 @@ function parseArgs(argv) {
     if (a === '--workspace') out.workspace = argv[++i];
     else if (a === '--date') out.date = argv[++i];
     else if (a === '--dry-run') out.dryRun = true;
-    else if (a === '--help' || a === '-h') { console.log('See header of scripts/post-release-review.mjs'); process.exit(0); }
+    else if (a === '--help' || a === '-h') { console.log('运行 carlos-flywheel --help 查看全局命令，或 carlos-flywheel <命令> --help 查看子命令用法'); process.exit(0); }
     else { console.error('Unknown argument: ' + a); process.exit(2); }
   }
   return out;

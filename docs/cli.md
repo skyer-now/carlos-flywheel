@@ -6,8 +6,26 @@
 - `carlos-flywheel --version`：输出版本号（`carlos-flywheel <version>`）。
 - `carlos-flywheel <命令> --help`：查看该命令的用法与可复制示例；所有 `FORWARD` 子命令均支持。
 - `--project <id>`：指定项目；数据目录默认 `~/.carlos-flywheel`，可用 `CARLOS_FLYWHEEL_HOME` 覆盖。
-- `--json`：输出机器可读 JSON（`project list/show`、`verify`、`status`、`doctor`、`overview` 等；大多数子命令默认输出 JSON）。
+- `--json`：输出机器可读 JSON（默认人类可读的命令：`learn`/`task`/`journal` 与顶层 `project`/`verify`/`status`/`doctor`/`overview`；其余子命令默认即 JSON）。
 - `--dry-run`：只读预览，不写状态、任务、经验或报告（各命令按自身语义支持）。
+
+## 输出契约
+
+- `core/` 脚本只向 stdout 输出结构化 JSON，不负责面向用户的措辞；展示形态由顶层 `bin/` + `lib/cli/` 决定。
+- 顶层默认输出人类可读摘要的族：`learn`、`task`、`journal`（专用格式化器）；加 `--json` 原样输出机器可读 JSON，字段与旧版一致，可用于脚本消费。
+- 其他转发命令当前保持 JSON 输出（属机器层）；顶层命令 `project`/`verify`/`status`/`doctor`/`overview` 默认人类可读、加 `--json` 输出 JSON。
+- stdout 仅承载成功结果；人类提示与错误信息走 stderr（例如 `LOCK_HELD` 为纯 JSON + 非零退出码 3，提示行在 stderr）。
+- `journal start` 默认人类可读输出首行固定为 `runId: <id>`，该值可直接用于 `journal finish --run <id>`；`journal` 失败状态（`LOCK_HELD`、`RUN_NOT_FOUND`、`LOCK_NOT_EXPIRED`）保持 JSON + 非零退出码。
+- 未知顶层参数（如 `status --bogus`）返回退出码 2 并提示 `<命令> --help`；空 `project list` 输出一行创建提示，退出码 0。
+
+## 构建记录（record-build）
+
+```bash
+carlos-flywheel journal record-build --version <ver> --build-dir <dir> [--install-dir <dir>]
+```
+
+- `--build-dir` 为必填（或使用环境变量 `CARLOS_FLYWHEEL_BUILD_DIR`）；缺少时返回 `{"ok":false,"code":"BUILD_DIR_REQUIRED"}` 与退出码 2，不再从 `--repo` 推导 `.plugin-build/...` 默认路径，也不会隐式回落安装目录。
+- 成功后返回构建目录、文件清单与 manifest 哈希；用于发布记录与核验。
 
 ## 退出码策略
 
@@ -63,7 +81,7 @@ carlos-flywheel log-review --project demo --dry-run
 
 - `logHome` / `logSources`：显式日志根目录与日志源映射；未配置时 `sentinel`、`log-review` 返回 `skipped:true`、`reason:"log_source_not_configured"`，不会回退读取用户主目录日志。
 - `sessionDb`：显式本地会话库路径；未配置时 `scan-pending-plans` 返回 `skipped:true`、`reason:"session_db_not_configured"`。
-- `buildDir` / `installDir` / `pureWorkspace`：构建目录、安装目录与隔离标记，仅由显式配置提供。
+- `buildDir` / `installDir`：构建目录与安装目录，仅由显式配置提供。
 - `timezone`：项目时区（IANA 名称，默认 `Asia/Shanghai`），CLI 会注入到子进程用于日期、运行记录与调度计划。
 
 `scan-pending-plans` 的会话库读取依赖 `node:sqlite`，属于可选适配器能力：核心 CLI 支持 Node.js `>=20`；使用该适配器需要 Node.js `>=22.5`（缺少时返回明确的 `node_sqlite_unavailable` 说明，不影响其他命令）。
@@ -86,9 +104,9 @@ carlos-flywheel log-review --project demo --dry-run
 
 - 执行方式：在真实工作区的临时副本中运行命令，不修改真实工作区；复制时跳过 `runs`、`node_modules`、`.git`、`learnings-archive.jsonl` 和符号链接，不跟随/读取沙箱外链接目标。
 - 参数解析：`--cmd` 按参数数组解析（类似 `execFile`），支持简单参数与单/双引号包裹；首个参数为 `node` 时解析为当前 Node 可执行文件。**不经过 shell**。
-- 不支持：shell 管道 `|`、`&&`、`||`、重定向 `>`/`<`、通配符展开、变量替换、`$()` 等复合语法。
+- 不支持：shell 管道 `|`、`&&`、`||`、重定向 `>`/`<`、通配符展开、变量替换、`$()` 等复合语法；检测到管道/重定向/`&&` 等标记时返回 `ok:false`、`code:"SHELL_SYNTAX_UNSUPPORTED"` 与退出码 2（不会静默丢语义）。
 - 需要复合命令时的替代方式：把多步操作写成项目内脚本（例如 `scripts/check.mjs`），再执行 `carlos-flywheel sandbox --project <id> --cmd "node scripts/check.mjs"`。如果确实需要 shell 管道/组合命令，请在宿主 shell 中明确授权后执行（不在 sandbox 隔离保护范围内）。
-- 边界：sandbox 用于本地副本试跑，不替代真实门禁、权限控制或发布授权；不要把凭据、外部写入或不可回滚动作放进沙箱命令。
+- 边界：只执行你信任的命令；sandbox 用于本地副本试跑，不替代真实门禁、权限控制或发布授权；不要把凭据、外部写入或不可回滚动作放进沙箱命令。
 
 ### worktree 路径语义
 

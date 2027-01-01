@@ -2,9 +2,9 @@
 /**
  * 自动开发｜Git worktree 隔离（P1：并行开发/沙箱试跑用独立工作区）
  * 用法：
- *   node scripts/worktree-isolate.mjs create --name <name> [--repo DIR] [--base HEAD] [--path DIR]
- *   node scripts/worktree-isolate.mjs remove --name <name> [--repo DIR]
- *   node scripts/worktree-isolate.mjs list [--repo DIR]
+ *   node core/worktree-isolate.mjs create --name <name> [--repo DIR] [--base HEAD] [--path DIR]
+ *   node core/worktree-isolate.mjs remove --name <name> [--repo DIR]
+ *   node core/worktree-isolate.mjs list [--repo DIR]
  */
 import fs from 'node:fs';
 import path from 'node:path';

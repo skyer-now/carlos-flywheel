@@ -2,9 +2,9 @@
 /**
  * 自动开发｜告警（P1 收口：写入本地告警台账与报告；不联网、不调用 ghost_*）
  * 用法：
- *   node scripts/alert.mjs raise --level P0|P1|P2 --code <code> --message <text> [--version <v>] [--workspace DIR]
- *   node scripts/alert.mjs list [--open] [--workspace DIR]
- *   node scripts/alert.mjs ack --id <id> [--note <text>] [--workspace DIR]
+ *   node core/alert.mjs raise --level P0|P1|P2 --code <code> --message <text> [--version <v>] [--workspace DIR]
+ *   node core/alert.mjs list [--open] [--workspace DIR]
+ *   node core/alert.mjs ack --id <id> [--note <text>] [--workspace DIR]
  */
 import fs from 'node:fs';
 import path from 'node:path';

@@ -2,8 +2,8 @@
 /**
  * 独立复核记录（写的不审、审的不写）
  * 用法：
- *   node scripts/review-precheck.mjs record --version <v> --reviewer <name/model> --implementer <name/model> --verdict PASS|FAIL [--notes <text>] [--workspace DIR]
- *   node scripts/review-precheck.mjs check --version <v> [--workspace DIR]
+ *   node core/review-precheck.mjs record --version <v> --reviewer <name/model> --implementer <name/model> --verdict PASS|FAIL [--notes <text>] [--workspace DIR]
+ *   node core/review-precheck.mjs check --version <v> [--workspace DIR]
  */
 import fs from 'node:fs';
 import path from 'node:path';

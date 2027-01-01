@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * 自动开发｜失败自愈分诊（P1，借鉴 aiheal/Self-HealOps：内部可逆失败自动分诊并下发，市场驳回等对外不可逆事项保留一次确认并给推荐默认）
- * 用法：node scripts/failure-triage.mjs --source reject|test|gate|env --text <text> | --file <path> [--workspace DIR]
+ * 用法：node core/failure-triage.mjs --source reject|test|gate|env --text <text> | --file <path> [--workspace DIR]
  */
 import fs from 'node:fs';
 import path from 'node:path';
