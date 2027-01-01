@@ -100,6 +100,7 @@ function snapshotMismatch(expectedRev, actualRev, detail = '') {
   return err
 }
 
+// 兼容包装（deprecated）：仅保留给既有适配脚本过渡，新代码请直接使用 core/state-io.mjs 的 readState/writeState/withStateLock。
 export function readState(file = STATE_FILE) {
   const target = path.resolve(file)
   const raw = fs.readFileSync(target, 'utf8')
@@ -232,23 +233,7 @@ export function readPureSubmitWindows(date, { state } = {}) {
   if (state?.pureSubmitWindows && Array.isArray(state.pureSubmitWindows[date])) {
     return state.pureSubmitWindows[date].map((v) => parsePlanIso(v, date)).filter(Boolean)
   }
-  try {
-    const pureWorkspace = process.env.CARLOS_FLYWHEEL_PURE_WORKSPACE
-    if (!pureWorkspace) return []
-    const pureStateFile = path.resolve(pureWorkspace, 'state.json')
-    const pure = JSON.parse(fs.readFileSync(pureStateFile, 'utf8'))
-    const jitter = pure.submitJitter
-    if (!jitter || jitter.date !== date) return []
-    const windows = Array.isArray(jitter.windows) ? jitter.windows : []
-    return windows
-      .map((w) => w.targetAt)
-      .filter(Boolean)
-      .map((v) => shanghaiParts(new Date(v)))
-      .filter((p) => p.date === date)
-      .map((p) => p.iso)
-  } catch {
-    return []
-  }
+  return []
 }
 
 export function buildTodayPlan({ date, state, now = new Date() } = {}) {

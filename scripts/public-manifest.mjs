@@ -80,6 +80,7 @@ export const INTERNAL_TERM_RULES = [
   { id: 'internal-legacy-home-env', re: new RegExp(_j('CARLOS_FLOW', '_HOME')) },
   { id: 'internal-legacy-pure-env', re: new RegExp(_j('CARLOS_PURE', '_WORKSPACE')) },
   { id: 'internal-legacy-session-env', re: new RegExp(_j('CINDY_SESSION', '_DB')) },
+  { id: 'internal-legacy-pure-workspace-env', re: new RegExp(_j('CARLOS_FLYWHEEL_PURE', '_WORKSPACE')) },
   { id: 'internal-legacy-ui', re: new RegExp(_j('cindy', '-ui'), 'i') },
   { id: 'internal-legacy-install-symbol', re: new RegExp(_j('resolveInstall', 'Dir')) },
   { id: 'internal-legacy-word-a', re: new RegExp(_j('公', '版')) },

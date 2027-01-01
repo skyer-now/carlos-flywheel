@@ -217,7 +217,6 @@ try {
       ...(p.sessionDb ? { CARLOS_FLYWHEEL_SESSION_DB: p.sessionDb } : {}),
       ...(p.buildDir ? { CARLOS_FLYWHEEL_BUILD_DIR: p.buildDir } : {}),
       ...(p.installDir ? { CARLOS_FLYWHEEL_INSTALL_DIR: p.installDir } : {}),
-      ...(p.pureWorkspace ? { CARLOS_FLYWHEEL_PURE_WORKSPACE: p.pureWorkspace } : {}),
     },
   });
   if (wantHuman) {

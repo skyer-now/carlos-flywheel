@@ -81,7 +81,7 @@ carlos-flywheel log-review --project demo --dry-run
 
 - `logHome` / `logSources`：显式日志根目录与日志源映射；未配置时 `sentinel`、`log-review` 返回 `skipped:true`、`reason:"log_source_not_configured"`，不会回退读取用户主目录日志。
 - `sessionDb`：显式本地会话库路径；未配置时 `scan-pending-plans` 返回 `skipped:true`、`reason:"session_db_not_configured"`。
-- `buildDir` / `installDir` / `pureWorkspace`：构建目录、安装目录与隔离标记，仅由显式配置提供。
+- `buildDir` / `installDir`：构建目录与安装目录，仅由显式配置提供。
 - `timezone`：项目时区（IANA 名称，默认 `Asia/Shanghai`），CLI 会注入到子进程用于日期、运行记录与调度计划。
 
 `scan-pending-plans` 的会话库读取依赖 `node:sqlite`，属于可选适配器能力：核心 CLI 支持 Node.js `>=20`；使用该适配器需要 Node.js `>=22.5`（缺少时返回明确的 `node_sqlite_unavailable` 说明，不影响其他命令）。
@@ -104,9 +104,9 @@ carlos-flywheel log-review --project demo --dry-run
 
 - 执行方式：在真实工作区的临时副本中运行命令，不修改真实工作区；复制时跳过 `runs`、`node_modules`、`.git`、`learnings-archive.jsonl` 和符号链接，不跟随/读取沙箱外链接目标。
 - 参数解析：`--cmd` 按参数数组解析（类似 `execFile`），支持简单参数与单/双引号包裹；首个参数为 `node` 时解析为当前 Node 可执行文件。**不经过 shell**。
-- 不支持：shell 管道 `|`、`&&`、`||`、重定向 `>`/`<`、通配符展开、变量替换、`$()` 等复合语法。
+- 不支持：shell 管道 `|`、`&&`、`||`、重定向 `>`/`<`、通配符展开、变量替换、`$()` 等复合语法；检测到管道/重定向/`&&` 等标记时返回 `ok:false`、`code:"SHELL_SYNTAX_UNSUPPORTED"` 与退出码 2（不会静默丢语义）。
 - 需要复合命令时的替代方式：把多步操作写成项目内脚本（例如 `scripts/check.mjs`），再执行 `carlos-flywheel sandbox --project <id> --cmd "node scripts/check.mjs"`。如果确实需要 shell 管道/组合命令，请在宿主 shell 中明确授权后执行（不在 sandbox 隔离保护范围内）。
-- 边界：sandbox 用于本地副本试跑，不替代真实门禁、权限控制或发布授权；不要把凭据、外部写入或不可回滚动作放进沙箱命令。
+- 边界：只执行你信任的命令；sandbox 用于本地副本试跑，不替代真实门禁、权限控制或发布授权；不要把凭据、外部写入或不可回滚动作放进沙箱命令。
 
 ### worktree 路径语义
 

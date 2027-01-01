@@ -54,6 +54,10 @@ copyDir(workspace, tmp);
 try {
   const parts = splitCommand(cmd);
   if (!parts.length) throw new Error('EMPTY_COMMAND');
+  if (parts.some((x) => /^(\|\||&&|\||>|<|>>|&)$/.test(x))) {
+    console.error(JSON.stringify({ ok: false, code: 'SHELL_SYNTAX_UNSUPPORTED', message: 'sandbox 不经过 shell：不支持管道/重定向/&& 等复合语法；请写成项目内脚本或拆成单条参数数组命令（只执行你信任的命令）' }, null, 2));
+    process.exit(2);
+  }
   let bin = parts[0];
   if (/^node(?:\.exe)?$/i.test(bin)) bin = process.execPath;
   const out = execFileSync(bin, parts.slice(1), { cwd: tmp, encoding: 'utf8', timeout: 60000, env: { ...process.env, CARLOS_SANDBOX_WORKSPACE: tmp } });

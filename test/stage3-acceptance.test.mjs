@@ -6,6 +6,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { INTERNAL_TERM_RULES, scanContent } from '../scripts/public-manifest.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
@@ -198,6 +199,49 @@ test('scan-pending-plans：缺少 node:sqlite 时给出可行动错误（Node 20
     assert.notEqual(r.code, 0);
     assert.match(r.stdout + r.stderr, /NODE_SQLITE_UNAVAILABLE|node_sqlite_unavailable/);
     assert.match(r.stdout + r.stderr, /22\.5|Node\.js/);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('公开树清理：内部环境变量词条无残留且扫描规则生效；core/ 旧路径白名单扫描', () => {
+  const internalEnv = ['CARLOS_FLYWHEEL_PURE', '_WORKSPACE'].join('');
+  assert.ok(INTERNAL_TERM_RULES.some((r) => r.re.test(internalEnv)), 'INTERNAL_TERM_RULES 应拦截内部环境变量词条');
+  assert.ok(scanContent(internalEnv).length > 0, 'scanContent 应命中内部词条');
+  // core/ 中 node scripts/ 只允许指向仓库真实存在的 scripts/*.mjs
+  const coreDir = path.join(ROOT, 'core');
+  const bad = [];
+  for (const f of fs.readdirSync(coreDir).filter((x) => x.endsWith('.mjs'))) {
+    const text = fs.readFileSync(path.join(coreDir, f), 'utf8');
+    for (const m of text.matchAll(/node scripts\/([A-Za-z0-9_.-]+\.mjs)/g)) {
+      if (!fs.existsSync(path.join(ROOT, 'scripts', m[1]))) bad.push(`${f}:${m[1]}`);
+    }
+  }
+  assert.deepEqual(bad, [], 'core/ 不得引用不存在的 scripts/ 脚本');
+});
+
+test('文档一致性：README / RUNBOOK 模板 / 示例均声明 runId: <id> 行', () => {
+  for (const f of ['README.md', 'templates/generic-RUNBOOK.md', 'examples/generic-runbook.example.md']) {
+    const text = fs.readFileSync(path.join(ROOT, f), 'utf8');
+    assert.ok(text.includes('runId: <id>'), `${f} 应包含 runId: <id> 契约说明`);
+  }
+});
+
+test('sandbox：参数数组多参数正确执行；shell 复合语法明确拒绝', () => {
+  const { tmp, home, env } = setup();
+  try {
+    assert.equal(run(['init', '--repo', path.join(tmp, 'repo')], env).code, 0);
+    const ws = path.join(home, 'workspaces', 'repo');
+    fs.writeFileSync(path.join(ws, 'echo.mjs'), 'console.log(process.argv.slice(2).join(","));\n');
+    const ok = run(['sandbox', '--project', 'repo', '--cmd', 'node echo.mjs a b', '--json'], env);
+    assert.equal(ok.code, 0, ok.stderr || ok.stdout);
+    const out = JSON.parse(ok.stdout);
+    assert.equal(out.ok, true);
+    assert.match(out.output, /a,b/);
+
+    const pipe = run(['sandbox', '--project', 'repo', '--cmd', 'node echo.mjs a | b'], env);
+    assert.notEqual(pipe.code, 0);
+    assert.match(pipe.stderr + pipe.stdout, /SHELL_SYNTAX_UNSUPPORTED/);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

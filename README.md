@@ -84,7 +84,7 @@ carlos-flywheel weekly-health --project demo
 项目配置位于 `<CARLOS_FLYWHEEL_HOME>/projects/<id>.json`，常用字段：
 
 - 必填：`id`、`name`、`repo`（Git 仓库绝对路径）、`workspace`（数据工作区绝对路径）、`workflow`（`generic` 或 `public-release`）、`timezone`（IANA 时区，默认 `Asia/Shanghai`）。
-- 可选显式数据源：`logHome`、`logSources`、`sessionDb`、`buildDir`、`installDir`、`pureWorkspace`。未配置时相关命令返回 `skipped:true` 与原因，不会隐式读取用户主目录日志或会话库。
+- 可选显式数据源：`logHome`、`logSources`、`sessionDb`、`buildDir`、`installDir`。未配置时相关命令返回 `skipped:true` 与原因，不会隐式读取用户主目录日志或会话库。
 
 环境变量：`CARLOS_FLYWHEEL_HOME`（数据根目录）、`CARLOS_FLYWHEEL_PROJECT`（默认项目）、`CARLOS_FLYWHEEL_TIMEZONE`（时区，默认 `Asia/Shanghai`）。时区可在 `init --timezone <IANA>` 指定。
 

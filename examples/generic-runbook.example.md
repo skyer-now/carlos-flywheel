@@ -21,12 +21,14 @@ carlos-flywheel sentinel --project demo --dry-run
 ```bash
 # 09:30 准备
 carlos-flywheel journal start --project demo --lock summary --window 09:30 --ttl-minutes 90
+# 默认输出首行为 `runId: <id>`，直接用于下一步 finish
 carlos-flywheel task list --project demo
 # ... 研究并把真实候选入队 ...
 carlos-flywheel journal finish --project demo --run <runId> --result skipped
 
 # 11:00 / 17:00 开发验证（把 <build> / <test> 换成项目真实命令）
 carlos-flywheel journal start --project demo --lock summary --window 11:00 --ttl-minutes 90
+# 默认输出首行为 `runId: <id>`，直接用于下一步 finish
 carlos-flywheel task add --project demo --title "真实可验证任务" --priority P1
 # ... 在 demo-repo 运行 <build> 与 <test> ...
 carlos-flywheel learn add --project demo --type lesson --summary "本次实测结论"
