@@ -8,6 +8,7 @@
  *   node scripts/task-graph.mjs add --title <text> --priority P0|P1|P2 [--deps id1,id2] [--source ...] [--evidence file:line]
  *   node scripts/task-graph.mjs list [--status queued|in_progress|done] [--priority P0]
  *   node scripts/task-graph.mjs next [--claim --by <runId>]
+ *   node scripts/task-graph.mjs show <id>
  *   node scripts/task-graph.mjs claim --id <id> --by <runId|session>
  *   node scripts/task-graph.mjs update --id <id> --status <status> [--outcome <text>] [--attempt]
  *   node scripts/task-graph.mjs render
@@ -50,6 +51,28 @@ function isReady(task, list) {
   if (!task || task.status !== 'queued' || task.claimedBy) return false;
   const deps = Array.isArray(task.deps) ? task.deps : [];
   return deps.every((depId) => { const dep = list.find((x) => x.id === depId); return dep && dep.status === 'done'; });
+}
+function blockReasons(task, list) {
+  if (!task) return ['missing_task'];
+  const reasons = [];
+  if (task.status !== 'queued') reasons.push('status:' + task.status);
+  if (task.claimedBy) reasons.push('claimed:' + task.claimedBy);
+  for (const depId of (Array.isArray(task.deps) ? task.deps : [])) {
+    const dep = list.find((x) => x.id === depId);
+    if (!dep) reasons.push('missing_dep:' + depId);
+    else if (dep.status !== 'done') reasons.push('waiting_dep:' + depId);
+  }
+  return reasons;
+}
+function loadLearnings() {
+  const file = path.join(args.workspace, 'learnings.jsonl');
+  if (!fs.existsSync(file)) return [];
+  const out = [];
+  for (const l of fs.readFileSync(file, 'utf8').split('\n')) {
+    if (!l.trim()) continue;
+    try { out.push(JSON.parse(l)); } catch { /* 忽略坏行 */ }
+  }
+  return out;
 }
 
 function load() {
@@ -97,16 +120,35 @@ if (cmd === 'add') {
       return ar - br || String(a.createdAt || '').localeCompare(String(b.createdAt || '')) || String(a.id).localeCompare(String(b.id));
     });
     const task = ready[0] || null;
-    if (!task) return { ok: true, task: null, readyCount: 0, reason: 'no_ready_task' };
+    const blocked = list.filter((t) => t && t.status !== 'done' && t.status !== 'cancelled' && !isReady(t, list))
+      .map((t) => ({ id: t.id, title: t.title || null, status: t.status || null, reasons: blockReasons(t, list) }))
+      .slice(0, 20);
+    if (!task) return { ok: true, task: null, readyCount: 0, reason: 'no_ready_task', blockersCount: blocked.length, blockers: blocked };
     if (args.claim) {
       task.status = 'in_progress';
       task.claimedBy = args.by;
       task.updatedAt = nowIso();
       save(list);
     }
-    return { ok: true, task, readyCount: ready.length, claimed: Boolean(args.claim) };
+    return { ok: true, task, readyCount: ready.length, claimed: Boolean(args.claim), blockersCount: blocked.length, blockers: blocked };
   });
   console.log(JSON.stringify(res, null, 2));
+} else if (cmd === 'show') {
+  const id = args.id || args._[1];
+  if (!id) { console.error('task show 需要任务 id，例如：task show <taskId>'); process.exit(2); }
+  const list = load();
+  const task = list.find((x) => x.id === id);
+  if (!task) { console.log(JSON.stringify({ ok: false, code: 'NOT_FOUND', id }, null, 2)); process.exit(1); }
+  const deps = (Array.isArray(task.deps) ? task.deps : []).map((depId) => {
+    const dep = list.find((x) => x.id === depId);
+    return { id: depId, title: dep ? dep.title : null, status: dep ? dep.status : 'missing', done: Boolean(dep && dep.status === 'done') };
+  });
+  const dependents = list.filter((x) => (Array.isArray(x.deps) ? x.deps : []).includes(id)).map((x) => ({ id: x.id, title: x.title || null, status: x.status || null }));
+  const linkedLearnings = loadLearnings().filter((l) => l && (l.taskId === id || l.requirementId === id));
+  console.log(JSON.stringify({
+    ok: true, task, ready: isReady(task, list), deps, dependents,
+    blockers: blockReasons(task, list), linkedLearnings, linkedLearningsCount: linkedLearnings.length,
+  }, null, 2));
 } else if (cmd === 'list') {
   let list = load();
   if (args.status) list = list.filter((x) => x.status === args.status);
@@ -203,5 +245,5 @@ if (cmd === 'add') {
   });
   console.log(JSON.stringify(res, null, 2));
 } else {
-  console.error('Unknown command. Use sync|add|list|claim|update|render'); process.exit(2);
+  console.error('Unknown command. Use sync|add|list|next|show|claim|update|render'); process.exit(2);
 }

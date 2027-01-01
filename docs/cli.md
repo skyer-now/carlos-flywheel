@@ -50,6 +50,13 @@ carlos-flywheel log-review --project demo --dry-run
   - `alerts`：`alerts.jsonl` 统计 `total/open/p0/p1` 与最近未关闭告警的安全字段（id/level/code/date/version），不输出告警正文。
   - 锁过期或告警未关闭不会单独改变退出码；健康检查错误仍使 `overview` 返回 `ok:false` 与退出码 `1`。
 
+## 任务上下文与经验关联
+
+- `task show <id>`（也支持 `--id`）：只读返回任务详情、`ready`、`deps`（含缺失/未完成状态）、`dependents`、`blockers` 和 `linkedLearnings`（匹配 `taskId` 或 `requirementId`）；未知任务返回 `ok:false`、`code:"NOT_FOUND"` 与退出码 `1`，缺少 id 返回退出码 `2`。
+- `task next` 额外返回 `blockersCount` 与 `blockers`（最多 20 条未就绪任务，原因如 `status:*`、`claimed:*`、`waiting_dep:*`、`missing_dep:*`），便于定位队列卡住原因。
+- `learn add --task-id <taskId>`：在经验记录中保存 `taskId`，并只在带 `taskId` 时改变去重键后缀（历史无 taskId 记录保持原格式与去重结果）；`learn list --task-id <taskId>` 按任务筛选；经验库 Markdown 显示 `taskId`。
+- 旧版读取方会忽略新增的 `taskId` 字段；无需迁移现有 JSONL/state。
+
 ## 项目配置与显式数据源
 
 项目配置位于 `<CARLOS_FLYWHEEL_HOME>/projects/<id>.json`。除 `id/name/repo/workspace/workflow/timezone` 外，可选字段：

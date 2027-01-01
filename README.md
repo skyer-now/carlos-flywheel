@@ -52,6 +52,8 @@ carlos-flywheel learn list --project demo --status open
 carlos-flywheel task add --project demo --title "补充验收测试" --priority P1
 carlos-flywheel task list --project demo
 carlos-flywheel task next --project demo --claim --by demo-run-1
+carlos-flywheel task show --project demo <taskId>
+carlos-flywheel learn add --project demo --type lesson --summary "该任务的复盘结论" --task-id <taskId>
 carlos-flywheel journal start --project demo --lock summary --window 11:00
 # 记下输出中的 runId，然后：
 carlos-flywheel journal finish --project demo --run <runId> --result skipped
@@ -62,14 +64,14 @@ carlos-flywheel log-review --project demo --dry-run
 carlos-flywheel weekly-health --project demo
 ```
 
-`verify` 会校验配置、仓库、state 结构、RUNBOOK 命令契约（引用 `carlos-flywheel` 命令必须真实存在）与核心脚本；`doctor` 额外检查 JSONL、运行锁、报告与 `schedulesLock.digest`。`overview` 汇总任务/经验/运行/发布后复盘，并显示运行锁（active/expired/invalid）与告警（open 总数及 P0/P1）摘要；健康检查有错误时仍显示看板，但退出码为 `1`。`task next` 按优先级与依赖选择就绪任务，`--claim --by <runId>` 可原子认领；非法任务状态会被拒绝。
+`task show` 汇总单个任务的依赖/反向依赖、blockers、ready 状态与关联经验；`learn add --task-id <taskId>` 将经验关联到任务，`learn list --task-id` 可按任务筛选。`verify` 会校验配置、仓库、state 结构、RUNBOOK 命令契约（引用 `carlos-flywheel` 命令必须真实存在）与核心脚本；`doctor` 额外检查 JSONL、运行锁、报告与 `schedulesLock.digest`。`overview` 汇总任务/经验/运行/发布后复盘，并显示运行锁（active/expired/invalid）与告警（open 总数及 P0/P1）摘要；健康检查有错误时仍显示看板，但退出码为 `1`。`task next` 按优先级与依赖选择就绪任务，`--claim --by <runId>` 可原子认领；非法任务状态会被拒绝。
 
 更多示例见 [examples/README.md](examples/README.md)；所有子命令帮助可用 `carlos-flywheel <命令> --help` 查看。
 
 ## 核心能力
 
 - **自动学习**：日志复盘（`log-review`）、实时哨兵（`sentinel`）、告警证据核验（`verify-alert`）、失败分诊（`triage`）、经验库/案例库、发布后效果复盘（`post-release`）、周报（`weekly-health`）。
-- **自动开发**：待实施计划扫描（`scan-pending-plans`，需显式配置会话库）、候选评分（`score-pool`）、规格/任务图与下一任务选择/原子认领（`spec`/`task next`）、运行记录与锁（`journal`）、熔断与审批（`circuit`）、沙箱/worktree（`sandbox`/`worktree`）、独立复核（`review`）。
+- **自动开发**：待实施计划扫描（`scan-pending-plans`，需显式配置会话库）、候选评分（`score-pool`）、规格/任务图与下一任务选择/原子认领/任务上下文（`spec`/`task next`/`task show`）、经验与任务关联（`learn add --task-id`）、运行记录与锁（`journal`）、熔断与审批（`circuit`）、沙箱/worktree（`sandbox`/`worktree`）、独立复核（`review`）。
 - **自动发布**（`public-release` 工作流）：发版窗口与今日计划（`release-jitter`/`window-preflight`）、发布后核验（`verify-release`）。
 - **可选集成**：外部门禁/验证提供方、宿主自动循环、GitHub Actions、npm。
 

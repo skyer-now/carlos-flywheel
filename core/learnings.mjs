@@ -6,8 +6,8 @@
  * 幂等：id 由 dedupeKey 派生，重复 add 不重复写入。
  *
  * 用法：
- *   node scripts/learnings.mjs add --type <type> --summary <text> [--direction] [--version] [--requirement-id] [--submission-id] [--release-id] [--evidence file:line] [--tags a,b] [--revisit-when YYYY-MM-DD] [--source-run id]
- *   node scripts/learnings.mjs list [--status open] [--type t] [--tag x]
+ *   node scripts/learnings.mjs add --type <type> --summary <text> [--task-id <taskId>] [--direction] [--version] [--requirement-id] [--submission-id] [--release-id] [--evidence file:line] [--tags a,b] [--revisit-when YYYY-MM-DD] [--source-run id]
+ *   node scripts/learnings.mjs list [--status open] [--type t] [--tag x] [--task-id <taskId>]
  *   node scripts/learnings.mjs search --query <text>
  *   node scripts/learnings.mjs render
  *   node scripts/learnings.mjs mark --id L-xxxx --status applied|superseded --by <version> [--superseded-by L-yyyy]
@@ -25,7 +25,7 @@ const TYPES = new Set(['rejected-direction', 'market-rejection', 'ineffective-ch
 const STATUSES = new Set(['open', 'applied', 'superseded', 'archived']);
 
 function parseArgs(argv) {
-  const out = { _: [], workspace: DEFAULT_WORKSPACE, type: null, summary: null, direction: null, version: null, requirementId: null, submissionId: null, releaseId: null, evidence: [], tags: [], revisitWhen: null, sourceRun: null, status: null, id: null, by: null, supersededBy: null, query: null, olderThan: null, apply: false };
+  const out = { _: [], workspace: DEFAULT_WORKSPACE, type: null, summary: null, direction: null, version: null, taskId: null, requirementId: null, submissionId: null, releaseId: null, evidence: [], tags: [], revisitWhen: null, sourceRun: null, status: null, id: null, by: null, supersededBy: null, query: null, olderThan: null, apply: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (!a.startsWith('-')) { out._.push(a); continue; }
@@ -34,6 +34,7 @@ function parseArgs(argv) {
     else if (a === '--summary') out.summary = argv[++i];
     else if (a === '--direction') out.direction = argv[++i];
     else if (a === '--version') out.version = argv[++i];
+    else if (a === '--task-id') out.taskId = argv[++i];
     else if (a === '--requirement-id') out.requirementId = argv[++i];
     else if (a === '--submission-id') out.submissionId = argv[++i];
     else if (a === '--release-id') out.releaseId = argv[++i];
@@ -77,7 +78,9 @@ function rewriteAll(ws, list) {
   writeTextAtomic(jsonl(ws), list.map((x) => JSON.stringify(x)).join('\n') + (list.length ? '\n' : ''));
 }
 function dedupeKeyOf(a) {
-  return [a.type, a.direction || '', a.version || '', a.summary || ''].join('|').slice(0, 300);
+  let key = [a.type, a.direction || '', a.version || '', a.summary || ''].join('|');
+  if (a.taskId) key += '|task:' + a.taskId;
+  return key.slice(0, 300);
 }
 function idOf(key) { return 'L-' + crypto.createHash('sha1').update(key).digest('hex').slice(0, 8); }
 function refreshStateMeta(ws, list) {
@@ -99,6 +102,7 @@ function renderMd(ws, list) {
       lines.push(`- **${r.id}** [${r.status}] ${r.summary}`);
       const meta = [];
       if (r.version) meta.push('version=' + r.version);
+      if (r.taskId) meta.push('taskId=' + r.taskId);
       if (r.direction) meta.push('direction=' + r.direction);
       if (r.revisitWhen) meta.push('revisitWhen=' + r.revisitWhen);
       if (r.appliedBy) meta.push('appliedBy=' + r.appliedBy);
@@ -125,7 +129,7 @@ if (cmd === 'add') {
     if (existing) return { ok: true, duplicate: true, learning: existing };
     const rec = {
       id, ts: nowIso(), type: args.type, dedupeKey: key,
-      version: args.version || null, direction: args.direction || null,
+      version: args.version || null, direction: args.direction || null, taskId: args.taskId || null,
       requirementId: args.requirementId || null, submissionId: args.submissionId || null, releaseId: args.releaseId || null,
       summary: redactText(args.summary, 200), detail: null,
       evidence: args.evidence.map((e) => { const i = e.lastIndexOf(':'); return i > 0 && /^\d+$/.test(e.slice(i + 1)) ? { file: e.slice(0, i), line: Number(e.slice(i + 1)) } : { file: e }; }),
@@ -143,6 +147,7 @@ if (cmd === 'add') {
   if (args.status) list = list.filter((x) => x.status === args.status);
   if (args.type) list = list.filter((x) => x.type === args.type);
   if (args.tags.length) list = list.filter((x) => args.tags.some((t) => (x.tags || []).includes(t)));
+  if (args.taskId) list = list.filter((x) => x.taskId === args.taskId);
   console.log(JSON.stringify({ ok: true, count: list.length, learnings: list }, null, 2));
 } else if (cmd === 'search') {
   if (!args.query) { console.error('search requires --query'); process.exit(2); }

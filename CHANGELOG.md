@@ -2,6 +2,15 @@
 
 本项目遵循语义化版本的发布记录；README 只描述当前使用方式，版本变化记录在此。
 
+## Unreleased
+
+### Added
+
+- `task show <id>`：查看单个任务的依赖/缺失依赖、反向依赖、blockers、ready 状态与关联经验，未知任务返回 `NOT_FOUND`（exit 1）。
+- `task next` 输出补充 `blockersCount/blockers`，说明未就绪任务的具体原因（status/claimed/waiting_dep/missing_dep）。
+- `learn add --task-id <taskId>` 的任务关联、`learn list --task-id` 过滤与渲染展示；不传 taskId 时历史去重键与记录格式保持兼容。
+- CLI `task --help`、`learn --help`、README、docs/cli.md 与自动循环模板同步任务上下文与经验关联用法。
+
 ## 0.3.0（2027-01-01）
 ### Added
 
