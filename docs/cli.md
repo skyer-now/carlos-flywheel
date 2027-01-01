@@ -84,7 +84,7 @@ carlos-flywheel log-review --project demo --dry-run
 - `buildDir` / `installDir`：构建目录与安装目录，仅由显式配置提供。
 - `timezone`：项目时区（IANA 名称，默认 `Asia/Shanghai`），CLI 会注入到子进程用于日期、运行记录与调度计划。
 
-`scan-pending-plans` 的会话库读取依赖 `node:sqlite`，属于可选适配器能力：核心 CLI 支持 Node.js `>=20`；使用该适配器需要 Node.js `>=22.5`（缺少时返回明确的 `node_sqlite_unavailable` 说明，不影响其他命令）。
+`scan-pending-plans` 的会话库读取依赖 `node:sqlite`，属于可选适配器能力：核心 CLI 支持 Node.js `>=20`；使用该适配器需要 Node.js `>=22.5`（缺少时返回错误码 `NODE_SQLITE_UNAVAILABLE` 与可行动说明，不影响其他命令）。
 
 ## 工作流
 
