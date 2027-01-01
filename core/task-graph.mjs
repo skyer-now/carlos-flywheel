@@ -7,6 +7,7 @@
  *   node scripts/task-graph.mjs sync [--workspace DIR]
  *   node scripts/task-graph.mjs add --title <text> --priority P0|P1|P2 [--deps id1,id2] [--source ...] [--evidence file:line]
  *   node scripts/task-graph.mjs list [--status queued|in_progress|done] [--priority P0]
+ *   node scripts/task-graph.mjs next [--claim --by <runId>]
  *   node scripts/task-graph.mjs claim --id <id> --by <runId|session>
  *   node scripts/task-graph.mjs update --id <id> --status <status> [--outcome <text>] [--attempt]
  *   node scripts/task-graph.mjs render
@@ -20,7 +21,7 @@ import { readState, readJsonSafe, writeJsonAtomic, writeTextAtomic, shanghaiDate
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_WS = path.resolve(__dirname, '..');
 function parse(argv) {
-  const o = { _: [], workspace: DEFAULT_WS, title: null, priority: null, deps: [], source: null, evidence: [], status: null, id: null, by: null, outcome: null, attempt: false };
+  const o = { _: [], workspace: DEFAULT_WS, title: null, priority: null, deps: [], source: null, evidence: [], status: null, id: null, by: null, outcome: null, attempt: false, claim: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (!a.startsWith('-')) { o._.push(a); continue; }
@@ -35,6 +36,7 @@ function parse(argv) {
     else if (a === '--by') o.by = argv[++i];
     else if (a === '--outcome') o.outcome = argv[++i];
     else if (a === '--attempt') o.attempt = true;
+    else if (a === '--claim') o.claim = true;
   }
   return o;
 }
@@ -42,6 +44,13 @@ const args = parse(process.argv.slice(2));
 const cmd = args._[0];
 const graphFile = path.join(args.workspace, 'task-graph.jsonl');
 const lockFile = path.join(args.workspace, 'runs', '.task-graph.lock');
+const TASK_STATUSES = new Set(['queued', 'in_progress', 'blocked', 'done', 'cancelled']);
+const PRIORITY_RANK = { P0: 0, P1: 1, P2: 2, P3: 3 };
+function isReady(task, list) {
+  if (!task || task.status !== 'queued' || task.claimedBy) return false;
+  const deps = Array.isArray(task.deps) ? task.deps : [];
+  return deps.every((depId) => { const dep = list.find((x) => x.id === depId); return dep && dep.status === 'done'; });
+}
 
 function load() {
   if (!fs.existsSync(graphFile)) return [];
@@ -79,6 +88,25 @@ if (cmd === 'add') {
     return { ok: true, task };
   });
   console.log(JSON.stringify(res, null, 2));
+} else if (cmd === 'next') {
+  if (args.claim && !args.by) { console.error('task next --claim 需要 --by <runId>'); process.exit(2); }
+  const res = withLock(() => {
+    const list = load();
+    const ready = list.filter((t) => isReady(t, list)).sort((a, b) => {
+      const ar = PRIORITY_RANK[a.priority] ?? 9, br = PRIORITY_RANK[b.priority] ?? 9;
+      return ar - br || String(a.createdAt || '').localeCompare(String(b.createdAt || '')) || String(a.id).localeCompare(String(b.id));
+    });
+    const task = ready[0] || null;
+    if (!task) return { ok: true, task: null, readyCount: 0, reason: 'no_ready_task' };
+    if (args.claim) {
+      task.status = 'in_progress';
+      task.claimedBy = args.by;
+      task.updatedAt = nowIso();
+      save(list);
+    }
+    return { ok: true, task, readyCount: ready.length, claimed: Boolean(args.claim) };
+  });
+  console.log(JSON.stringify(res, null, 2));
 } else if (cmd === 'list') {
   let list = load();
   if (args.status) list = list.filter((x) => x.status === args.status);
@@ -100,6 +128,7 @@ if (cmd === 'add') {
   console.log(JSON.stringify(res, null, 2)); process.exit(res.ok ? 0 : 1);
 } else if (cmd === 'update') {
   if (!args.id || !args.status) { console.error('update requires --id --status'); process.exit(2); }
+  if (!TASK_STATUSES.has(args.status)) { console.error('无效任务状态：' + args.status + '；可用状态：' + [...TASK_STATUSES].join('、')); process.exit(2); }
   const res = withLock(() => {
     const list = load();
     const t = list.find((x) => x.id === args.id);

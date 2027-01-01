@@ -33,10 +33,22 @@ carlos-flywheel doctor --project demo --json
 carlos-flywheel overview --project demo
 carlos-flywheel learn add --project demo --type lesson --summary "先复现再修复，补负对照"
 carlos-flywheel task add --project demo --title "补充验收测试" --priority P1
+carlos-flywheel task next --project demo --claim --by demo-run-1
+carlos-flywheel task update --project demo --id <taskId> --status done --outcome "测试通过"
 carlos-flywheel journal start --project demo --lock summary --window 11:00
 carlos-flywheel sentinel --project demo --dry-run
 carlos-flywheel log-review --project demo --dry-run
 ```
+
+## 任务队列与看板观测
+
+- `task next`：按优先级（P0 > P1 > P2 > 其他）和创建时间，从 `task-graph.jsonl` 中选择状态为 `queued`、未被认领且依赖已全部 `done` 的任务；缺失或未完成依赖不会就绪。无就绪任务返回 `ok:true`、`task:null`、`reason:"no_ready_task"` 与退出码 `0`。
+- `task next --claim --by <runId>`：在同一文件锁内选择并原子认领（状态改为 `in_progress`）；缺少 `--by` 返回退出码 `2`。
+- `task update --status`：仅接受 `queued`、`in_progress`、`blocked`、`done`、`cancelled`；非法状态返回退出码 `2` 且不改写任务图。
+- `overview`：JSON 与人类可读输出同时包含：
+  - `locks`：`runs/.lock.<type>` 统计 `active/expired/invalid/total` 与安全条目（file/status/runId/lockType/expiresAt）；
+  - `alerts`：`alerts.jsonl` 统计 `total/open/p0/p1` 与最近未关闭告警的安全字段（id/level/code/date/version），不输出告警正文。
+  - 锁过期或告警未关闭不会单独改变退出码；健康检查错误仍使 `overview` 返回 `ok:false` 与退出码 `1`。
 
 ## 项目配置与显式数据源
 

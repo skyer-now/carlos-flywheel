@@ -2,6 +2,18 @@
 
 本项目遵循语义化版本的发布记录；README 只描述当前使用方式，版本变化记录在此。
 
+## Unreleased
+
+### Added
+
+- `task next`：按优先级、创建时间和依赖状态选择下一可执行任务；支持 `--claim --by <runId>` 在文件锁内原子认领，无就绪任务返回明确 `no_ready_task` 状态。
+- `overview` 增加运行锁（active/expired/invalid 与安全条目）和告警（total/open/P0/P1 与最近未关闭安全字段）摘要，JSON 与人类可读输出同步展示。
+
+### Changed
+
+- `task update` 严格校验任务状态枚举（queued/in_progress/blocked/done/cancelled），非法状态拒绝并返回退出码 2。
+- CLI `task --help`、README、docs/cli.md 与自动循环模板同步 `task next`、状态枚举及 overview 观测说明。
+
 ## 0.2.0（2027-01-01）
 ### Added
 

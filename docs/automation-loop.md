@@ -25,7 +25,7 @@ Carlos Flywheel 本身**不提供常驻调度器**。它提供项目配置、状
 在项目 <project-id> 执行 Carlos Flywheel 开发/验证节点：
 1. carlos-flywheel verify --project <project-id>
 2. carlos-flywheel sentinel --project <project-id> --dry-run
-3. carlos-flywheel task list --project <project-id>，挑选一个已入队且可验证的任务
+3. carlos-flywheel task next --project <project-id>（无就绪任务时 task list 核对队列），按优先级/依赖选择任务
 4. carlos-flywheel journal start --project <project-id> --lock summary --window <11:00|17:00> --ttl-minutes 90
 5. 在项目仓库执行真实命令：<build-command>、<test-command>；若失败先根因定位再最小修复并重跑
 6. 把真实结论写入经验库：carlos-flywheel learn add --project <project-id> --type lesson --summary "<真实结论>"
