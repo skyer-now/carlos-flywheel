@@ -2,8 +2,7 @@
 
 本项目遵循语义化版本的发布记录；README 只描述当前使用方式，版本变化记录在此。
 
-## Unreleased
-
+## 0.4.0（2027-01-01）
 ### Added
 
 - `task show <id>`：查看单个任务的依赖/缺失依赖、反向依赖、blockers、ready 状态与关联经验，未知任务返回 `NOT_FOUND`（exit 1）。
