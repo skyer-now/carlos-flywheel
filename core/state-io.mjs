@@ -273,6 +273,11 @@ function acquireGuard(lockFile, timeoutMs = 5000) {
       try { fs.writeFileSync(fd, JSON.stringify(record) + '\n', 'utf8'); } finally { fs.closeSync(fd); }
       return { guardFile, token };
     } catch (e) {
+      if (e.code === 'EPERM' || e.code === 'EACCES' || e.code === 'EBUSY') {
+        // Windows 在 guard 文件刚被删除/替换的短窗口内可能返回 EPERM/EACCES，按竞争重试。
+        sleepMs(5);
+        continue;
+      }
       if (e.code && e.code !== 'EEXIST') throw e;
       const raw = readRawText(guardFile);
       const holder = parseJsonRaw(raw);
