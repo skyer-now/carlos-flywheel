@@ -1,6 +1,6 @@
 {
   "name": "carlos-flywheel",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "type": "module",
   "description": "Carlos Flywheel（卡洛斯飞轮）：本地自动学习、自动开发与自动发布编排平台",
   "scripts": {
