@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * 自动开发｜沙箱试跑（P1：新脚本先在临时副本 dry-run，不碰真实 state）
- * 用法：node scripts/sandbox-run.mjs --cmd "node scripts/verify-autodev.mjs" [--workspace DIR]
+ * 用法：node core/sandbox-run.mjs --cmd "node --version" [--workspace DIR]
  */
 import fs from 'node:fs';
 import os from 'node:os';

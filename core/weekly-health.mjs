@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * 自动开发｜周度健康报告（P1，本地 JSONL，无遥测）
- * 用法：node scripts/weekly-health.mjs [--date YYYY-MM-DD] [--days 7] [--workspace DIR] [--repo DIR] [--dry-run]
+ * 用法：node core/weekly-health.mjs [--date YYYY-MM-DD] [--days 7] [--workspace DIR] [--repo DIR] [--dry-run]
  */
 import fs from 'node:fs';
 import path from 'node:path';

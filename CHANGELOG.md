@@ -2,6 +2,20 @@
 
 本项目遵循语义化版本的发布记录；README 只描述当前使用方式，版本变化记录在此。
 
+## 0.5.0（2027-01-01）
+### Added
+
+- `carlos-flywheel help <命令>` 输出对应命令帮助；`--help` 按“个人主线 / 学习 / 开发 / 发布”分组并标注适用 workflow 与输出约定。
+- 空 `project list` 输出创建提示；`project list` 增加表头；未知顶层参数（如 `status --bogus`）返回退出码 2 并提示 `<命令> --help`。
+- `learn` / `task` / `journal` 默认输出人类可读摘要（`journal start` 首行固定 `runId: <id>`，可直接用于 `journal finish --run`）；加 `--json` 仍输出与旧版一致的结构化 JSON。
+- `journal record-build` 必须显式提供 `--build-dir` 或 `CARLOS_FLYWHEEL_BUILD_DIR`，缺失时返回 `BUILD_DIR_REQUIRED`（退出码 2）；文档补充用法与不兼容说明。
+- `docs/cli.md` 增加输出契约（core 只出 JSON、顶层决定展示、提示/错误走 stderr）与构建记录说明。
+
+### Changed
+
+- 新建项目的 `doctor` 不再把“尚无 Markdown 报告”记为警告。
+- 清理 `core/` 中旧 `node scripts/...` 路径说明与内部模板引用，统一指向 `core/` 或 `carlos-flywheel <命令>`。
+- `.githooks/pre-push` 串联 `npm test`、`check-public-release`、`check-pack`；CI Node 矩阵最低档固定为 `20.0.0`（`['20.0.0','22']`），并保留 `scan-pending-plans` 在无 `node:sqlite` 时的可行动错误路径测试。
 ## 0.4.0（2027-01-01）
 ### Added
 

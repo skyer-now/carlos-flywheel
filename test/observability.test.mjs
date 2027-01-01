@@ -70,7 +70,7 @@ test('journal recover：默认 dry-run，不删锁；--apply 只清理过期锁�
     const runsDir = path.join(ws, 'runs');
     fs.writeFileSync(path.join(runsDir, '.lock.summary'), JSON.stringify({ runId: 'old-run', lockType: 'summary', expiresAt: '2000-01-01T00:00:00.000Z' }) + '\n');
     fs.writeFileSync(path.join(runsDir, '.lock.prepare'), JSON.stringify({ runId: 'active-run', lockType: 'prepare', expiresAt: '2999-01-01T00:00:00.000Z' }) + '\n');
-    const dry = run(['journal', 'recover', '--project', 'demo'], env);
+    const dry = run(['journal', 'recover', '--project', 'demo', '--json'], env);
     assert.equal(dry.code, 0, dry.stderr || dry.stdout);
     assert.equal(dry.json.dryRun, true);
     assert.equal(dry.json.expired.length, 1);
@@ -79,7 +79,7 @@ test('journal recover：默认 dry-run，不删锁；--apply 只清理过期锁�
     assert.equal(fs.existsSync(path.join(runsDir, '.lock.summary')), true);
     assert.equal(fs.existsSync(path.join(runsDir, '.lock.prepare')), true);
 
-    const applied = run(['journal', 'recover', '--project', 'demo', '--apply'], env);
+    const applied = run(['journal', 'recover', '--project', 'demo', '--apply', '--json'], env);
     assert.equal(applied.code, 0, applied.stderr || applied.stdout);
     assert.equal(applied.json.dryRun, false);
     assert.equal(applied.json.recovered, 1);
@@ -88,7 +88,7 @@ test('journal recover：默认 dry-run，不删锁；--apply 只清理过期锁�
     const events = fs.readFileSync(path.join(ws, 'runs.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
     assert.equal(events.some((e) => e.event === 'recover' && e.runId === 'old-run'), true);
 
-    const none = run(['journal', 'recover', '--project', 'demo', '--apply'], env);
+    const none = run(['journal', 'recover', '--project', 'demo', '--apply', '--json'], env);
     assert.equal(none.code, 0);
     assert.equal(none.json.expired.length, 0);
     assert.equal(none.json.active.length, 1);
@@ -100,11 +100,11 @@ test('journal recover：默认 dry-run，不删锁；--apply 只清理过期锁�
 test('overview 与 weekly-health：汇总任务/经验/运行/发布后复盘并展示到看板与周报', () => {
   const { tmp, ws, env } = setup();
   try {
-    assert.equal(run(['learn', 'add', '--project', 'demo', '--type', 'lesson', '--summary', '先复现再修复'], env).code, 0);
-    assert.equal(run(['task', 'add', '--project', 'demo', '--title', '可验证任务', '--priority', 'P1'], env).code, 0);
-    const j = run(['journal', 'start', '--project', 'demo', '--lock', 'summary', '--window', '11:00'], env);
+    assert.equal(run(['learn', 'add', '--project', 'demo', '--type', 'lesson', '--summary', '先复现再修复', '--json'], env).code, 0);
+    assert.equal(run(['task', 'add', '--project', 'demo', '--title', '可验证任务', '--priority', 'P1', '--json'], env).code, 0);
+    const j = run(['journal', 'start', '--project', 'demo', '--lock', 'summary', '--window', '11:00', '--json'], env);
     assert.equal(j.code, 0, j.stderr || j.stdout);
-    assert.equal(run(['journal', 'finish', '--project', 'demo', '--run', j.json.runId, '--result', 'skipped'], env).code, 0);
+    assert.equal(run(['journal', 'finish', '--project', 'demo', '--run', j.json.runId, '--result', 'skipped', '--json'], env).code, 0);
     const stateFile = path.join(ws, 'state.json');
     const state = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
     state.todayPlan = { date: '2026-12-31', slots: [{ id: 'summary-2200', title: '收尾', status: 'planned', startAt: '2026-12-31T22:00:00+08:00' }] };

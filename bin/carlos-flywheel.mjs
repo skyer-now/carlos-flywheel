@@ -11,6 +11,7 @@ import { runInit } from '../lib/cli/init.mjs';
 import { runDoctor } from '../lib/cli/doctor.mjs';
 import { buildOverview, printOverview } from '../lib/cli/overview.mjs';
 import { formatCommandHelp } from '../lib/cli/help.mjs';
+import { renderForward } from '../lib/cli/render.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const RESOURCE_ROOT = path.resolve(__dirname, '..');
@@ -29,16 +30,53 @@ const SPECIAL_HELP = {
   doctor: { summary: '只读健康检查（状态、JSONL、锁、RUNBOOK、报告与 schedulesLock）', usage: 'doctor --project <id> [--json]', example: 'carlos-flywheel doctor --project demo --json' },
   overview: { summary: '一屏状态看板；健康检查有错误时退出码 1', usage: 'overview --project <id> [--json]', example: 'carlos-flywheel overview --project demo' },
 };
+function commandHelp(cmd) {
+  if (Object.prototype.hasOwnProperty.call(FORWARD, cmd)) return formatCommandHelp(cmd);
+  if (SPECIAL_HELP[cmd]) return `carlos-flywheel ${cmd} — ${SPECIAL_HELP[cmd].summary}\n\n用法：\n  carlos-flywheel ${SPECIAL_HELP[cmd].usage}\n\n示例：\n  ${SPECIAL_HELP[cmd].example}`;
+  return null;
+}
+
+const TOP_LEVEL_ALLOWED = {
+  init: new Set(['--repo', '--id', '--workspace', '--workflow', '--name', '--timezone', '--dry-run', '--help', '-h']),
+  project: new Set(['--dry-run', '--help', '-h']),
+  verify: new Set(['--dry-run', '--help', '-h']),
+  status: new Set(['--dry-run', '--help', '-h']),
+  doctor: new Set(['--dry-run', '--help', '-h']),
+  overview: new Set(['--dry-run', '--help', '-h']),
+};
+function assertKnownFlags(cmd, args) {
+  const allowed = TOP_LEVEL_ALLOWED[cmd];
+  if (!allowed) return;
+  for (const a of args) {
+    if (!a.startsWith('-')) continue;
+    if (a === '--project' || a === '--json') continue;
+    if (allowed.has(a)) continue;
+    const err = new Error(`未知参数：${a}（命令 ${cmd}）`);
+    err.exitCode = 2;
+    throw err;
+  }
+}
+
 const parsed = parseArgv(process.argv.slice(2));
 const [cmd, ...rest] = parsed.rest;
-if (!cmd || cmd === '--help' || cmd === '-h' || cmd === 'help') { printHelp(); process.exit(0); }
+if (!cmd || cmd === '--help' || cmd === '-h') { printHelp(); process.exit(0); }
+if (cmd === 'help') {
+  const target = rest[0];
+  if (!target) { printHelp(); process.exit(0); }
+  const help = commandHelp(target);
+  if (help) { console.log(help); process.exit(0); }
+  console.error('错误：未知命令：' + target);
+  console.error('提示：运行 carlos-flywheel --help 查看全部命令。');
+  process.exit(2);
+}
 if (cmd === '--version' || cmd === '-v') { console.log('carlos-flywheel ' + VERSION); process.exit(0); }
 if (rest.includes('--help') || rest.includes('-h')) {
-  const help = Object.prototype.hasOwnProperty.call(FORWARD, cmd) ? formatCommandHelp(cmd) : (SPECIAL_HELP[cmd] ? `carlos-flywheel ${cmd} — ${SPECIAL_HELP[cmd].summary}\n\n用法：\n  carlos-flywheel ${SPECIAL_HELP[cmd].usage}\n\n示例：\n  ${SPECIAL_HELP[cmd].example}` : null);
+  const help = commandHelp(cmd);
   if (help) { console.log(help); process.exit(0); }
 }
 
 try {
+  assertKnownFlags(cmd, rest);
   if (cmd === 'init') {
     runInit({ rest, json: parsed.json, flywheelHome: FLYWHEEL_HOME, projectsDir: PROJECTS_DIR, resourceRoot: RESOURCE_ROOT });
     process.exit(0);
@@ -48,7 +86,11 @@ try {
     if (sub === 'list') {
       const list = loadProjects(PROJECTS_DIR).map((p) => ({ id: p.id, name: p.name, repo: p.repo, workspace: p.workspace, workflow: p.workflow || null, status: p.status || 'active' }));
       if (parsed.json) console.log(JSON.stringify({ ok: true, projects: list }, null, 2));
-      else for (const p of list) console.log(`${p.id}\t${p.name}\t${p.workflow || '-'}\t${p.workspace}`);
+      else if (!list.length) console.log('暂无项目。运行 carlos-flywheel init --repo <git仓库路径> 创建第一个项目。');
+      else {
+        console.log('ID\t名称\t工作流\t工作区');
+        for (const p of list) console.log(`${p.id}\t${p.name}\t${p.workflow || '-'}\t${p.workspace}`);
+      }
       process.exit(0);
     }
     if (sub === 'show') {
@@ -157,9 +199,12 @@ try {
   const args = [...rest];
   if (def.workspace) args.push('--workspace', p.workspace);
   if (def.repo) args.push('--repo', p.repo);
+  const HUMAN_RENDER = new Set(['learn', 'task', 'journal']);
+  const wantHuman = !parsed.json && HUMAN_RENDER.has(cmd);
   const r = spawnSync(process.execPath, [scriptPath, ...args], {
     cwd: fs.existsSync(p.workspace) ? p.workspace : FLYWHEEL_HOME,
-    stdio: 'inherit',
+    stdio: wantHuman ? ['inherit', 'pipe', 'pipe'] : 'inherit',
+    encoding: wantHuman ? 'utf8' : undefined,
     env: {
       ...process.env,
       CARLOS_FLYWHEEL_HOME: FLYWHEEL_HOME,
@@ -175,6 +220,22 @@ try {
       ...(p.pureWorkspace ? { CARLOS_FLYWHEEL_PURE_WORKSPACE: p.pureWorkspace } : {}),
     },
   });
+  if (wantHuman) {
+    const out = typeof r.stdout === 'string' ? r.stdout : '';
+    const errOut = typeof r.stderr === 'string' ? r.stderr : '';
+    let rendered = null;
+    const statusForRender = typeof r.status === 'number' ? r.status : 1;
+    if (statusForRender === 0 && out.trim()) {
+      try {
+        const sub = rest.find((x) => !String(x).startsWith('-')) || '';
+        const data = JSON.parse(out);
+        rendered = renderForward(cmd, sub, data, { projectId: p.id });
+      } catch { rendered = null; }
+    }
+    if (rendered !== null && rendered !== undefined) process.stdout.write(rendered + '\n');
+    else if (out) process.stdout.write(out);
+    if (errOut) process.stderr.write(errOut);
+  }
   const status = typeof r.status === 'number' ? r.status : 1;
   if (status === 2) console.error(`提示：参数或用法有误；运行 carlos-flywheel ${cmd} --help 查看用法与示例。`);
   else if (status === 3) console.error('提示：运行锁被占用；请查看输出中的 holder，等待锁释放或按项目策略处理，不要手工删除未过期锁。');

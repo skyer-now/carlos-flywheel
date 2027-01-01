@@ -84,7 +84,7 @@ function isWithin(root, p) {
 function isExcludedPath(p) {
   const n = normPath(p)
   if (!n) return false
-  const markers = [process.env.CARLOS_FLYWHEEL_PURE_WORKSPACE, ...(process.env.CARLOS_FLYWHEEL_EXCLUDE_PATH_MARKERS || '').split(';')]
+  const markers = [...(process.env.CARLOS_FLYWHEEL_EXCLUDE_PATH_MARKERS || '').split(';')]
     .map(normPath).filter(Boolean)
   return markers.some((m) => n === m || n.startsWith(m + '/'))
 }
@@ -270,7 +270,7 @@ function renderReport({ date, node, at, scope, counts, candidates, triaged, erro
     `- 时间窗：最近 ${days} 天`,
     `- 会话数：${scope.mainSessions} 主 / ${scope.sideSessions} 侧聊（排除 ${scope.excludedSessions}）`,
     `- 消息数：读取 ${counts.scannedMessages} / 解析 ${counts.analyzedMessages} / 合格候选 ${counts.eligibleCandidates} / 输出 ${counts.candidateCount} / 新候选 ${counts.newCandidateCount} / 已研判排除 ${counts.triagedExcluded}`,
-    `- 说明：本报告只记录会话与消息定位、固定信号和评分，不包含用户原文、标题、凭据或本机私有路径。研判时用 \`node scripts/scan-pending-plans.mjs --show <messageId>\` 只读查看原文，结论写入节点报告与 state 台账，不要粘贴原文。`,
+    `- 说明：本报告只记录会话与消息定位、固定信号和评分，不包含用户原文、标题、凭据或本机私有路径。研判时用 \`carlos-flywheel scan-pending-plans --project <id> --show <messageId>\` 只读查看原文，结论写入节点报告与 state 台账，不要粘贴原文。`,
     '',
   ]
   if (error) {
@@ -305,6 +305,7 @@ function openDb() {
   const dbPath = resolveDbPath()
   if (!dbPath) throw new Error('session_db_not_configured')
   if (!fs.existsSync(dbPath)) throw new Error('db_not_found')
+  const DatabaseSync = loadSqliteDatabase()
   try {
     return new DatabaseSync(dbPath, { readOnly: true })
   } catch (e) {
@@ -398,6 +399,7 @@ function main() {
   let candidates = []
   let triaged = []
   let error = null
+  let errorCode = null
   let db
   try {
     db = openDb()
@@ -525,6 +527,10 @@ function main() {
     }
   } catch (e) {
     error = String(e?.message || 'scan_failed')
+    if (e?.code === 'NODE_SQLITE_UNAVAILABLE') {
+      errorCode = 'NODE_SQLITE_UNAVAILABLE'
+      error = `${e.message}；请升级 Node.js 到 >=22.5 后重试，或改用 generic 核心命令（init/verify/doctor/overview/journal 不受影响）`
+    }
     counts.candidateCount = 0
     counts.newCandidateCount = 0
     candidates = []
@@ -541,6 +547,7 @@ function main() {
     scope,
     counts,
     ...(error ? { error } : {}),
+    ...(errorCode ? { code: errorCode } : {}),
     candidates,
     reportFile: reportRel,
   }
@@ -554,6 +561,7 @@ function main() {
     writeTextAtomic(reportPath, reportContent)
   }
   process.stdout.write(JSON.stringify(result, null, 2) + '\n')
+  if (errorCode === 'NODE_SQLITE_UNAVAILABLE') process.exitCode = 1
 }
 
 function dateFileSafe(s) {

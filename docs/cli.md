@@ -6,8 +6,26 @@
 - `carlos-flywheel --version`：输出版本号（`carlos-flywheel <version>`）。
 - `carlos-flywheel <命令> --help`：查看该命令的用法与可复制示例；所有 `FORWARD` 子命令均支持。
 - `--project <id>`：指定项目；数据目录默认 `~/.carlos-flywheel`，可用 `CARLOS_FLYWHEEL_HOME` 覆盖。
-- `--json`：输出机器可读 JSON（`project list/show`、`verify`、`status`、`doctor`、`overview` 等；大多数子命令默认输出 JSON）。
+- `--json`：输出机器可读 JSON（默认人类可读的命令：`learn`/`task`/`journal` 与顶层 `project`/`verify`/`status`/`doctor`/`overview`；其余子命令默认即 JSON）。
 - `--dry-run`：只读预览，不写状态、任务、经验或报告（各命令按自身语义支持）。
+
+## 输出契约
+
+- `core/` 脚本只向 stdout 输出结构化 JSON，不负责面向用户的措辞；展示形态由顶层 `bin/` + `lib/cli/` 决定。
+- 顶层默认输出人类可读摘要的族：`learn`、`task`、`journal`（专用格式化器）；加 `--json` 原样输出机器可读 JSON，字段与旧版一致，可用于脚本消费。
+- 其他转发命令当前保持 JSON 输出（属机器层）；顶层命令 `project`/`verify`/`status`/`doctor`/`overview` 默认人类可读、加 `--json` 输出 JSON。
+- stdout 仅承载成功结果；人类提示与错误信息走 stderr（例如 `LOCK_HELD` 为纯 JSON + 非零退出码 3，提示行在 stderr）。
+- `journal start` 默认人类可读输出首行固定为 `runId: <id>`，该值可直接用于 `journal finish --run <id>`；`journal` 失败状态（`LOCK_HELD`、`RUN_NOT_FOUND`、`LOCK_NOT_EXPIRED`）保持 JSON + 非零退出码。
+- 未知顶层参数（如 `status --bogus`）返回退出码 2 并提示 `<命令> --help`；空 `project list` 输出一行创建提示，退出码 0。
+
+## 构建记录（record-build）
+
+```bash
+carlos-flywheel journal record-build --version <ver> --build-dir <dir> [--install-dir <dir>]
+```
+
+- `--build-dir` 为必填（或使用环境变量 `CARLOS_FLYWHEEL_BUILD_DIR`）；缺少时返回 `{"ok":false,"code":"BUILD_DIR_REQUIRED"}` 与退出码 2，不再从 `--repo` 推导 `.plugin-build/...` 默认路径，也不会隐式回落安装目录。
+- 成功后返回构建目录、文件清单与 manifest 哈希；用于发布记录与核验。
 
 ## 退出码策略
 

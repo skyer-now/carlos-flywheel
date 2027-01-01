@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * 自动开发｜研究来源防注入清洗（P1，借鉴 AgentDojo：研究内容是不可信数据）
- * 用法：node scripts/research-safety.mjs sanitize --text <text> | --file <path> [--max 400]
+ * 用法：node core/research-safety.mjs sanitize --text <text> | --file <path> [--max 400]
  */
 import fs from 'node:fs';
 import path from 'node:path';

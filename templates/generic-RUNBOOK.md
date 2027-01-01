@@ -24,7 +24,7 @@ carlos-flywheel sentinel --project {{PROJECT_ID}} --dry-run
 ## 2. 每日建议节奏（由宿主调度触发，Flywheel 不常驻调度）
 
 - **09:30 研究与准备**：运行上述自检；执行 `carlos-flywheel log-review --project {{PROJECT_ID}} --dry-run`；把值得做的方向记录为 `learn add` / `task add`；确认当日候选。
-- **11:00 第一窗口**：`journal start --project {{PROJECT_ID}} --lock summary --window 11:00`；执行项目真实构建/测试命令 `<build>` / `<test>`；更新任务 `task claim` / `task update`；收尾 `journal finish --project {{PROJECT_ID}} --run <runId> --result skipped`（无发布时按实际填 skipped/approved/failed）。
+- **11:00 第一窗口**：`journal start --project {{PROJECT_ID}} --lock summary --window 11:00`（默认输出首行 `runId: <id>`）；执行项目真实构建/测试命令 `<build>` / `<test>`；更新任务 `task claim` / `task update`；收尾 `journal finish --project {{PROJECT_ID}} --run <runId> --result skipped`（无发布时按实际填 skipped/approved/failed）。
 - **17:00 第二窗口**：同上，使用 `--window 17:00`；真实发布命令 `<release>` 需由项目明确配置并在宿主授权范围内执行。
 - **22:00 收尾**：归档当日 `learn` / `task`；运行 `weekly-health --project {{PROJECT_ID}}`；写出次日候选；结束前确认没有遗留运行锁。
 

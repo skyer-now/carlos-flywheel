@@ -55,7 +55,7 @@ carlos-flywheel task next --project demo --claim --by demo-run-1
 carlos-flywheel task show --project demo <taskId>
 carlos-flywheel learn add --project demo --type lesson --summary "该任务的复盘结论" --task-id <taskId>
 carlos-flywheel journal start --project demo --lock summary --window 11:00
-# 记下输出中的 runId，然后：
+# 默认输出首行为 `runId: <id>`（例如 runId: 2027-01-01-1100-ab12cd），直接用于：
 carlos-flywheel journal finish --project demo --run <runId> --result skipped
 
 # 5) 只读日志/发布检查（未配置日志源或会话库时会明确 skipped）
@@ -66,7 +66,11 @@ carlos-flywheel weekly-health --project demo
 
 `task show` 汇总单个任务的依赖/反向依赖、blockers、ready 状态与关联经验；`learn add --task-id <taskId>` 将经验关联到任务，`learn list --task-id` 可按任务筛选。`verify` 会校验配置、仓库、state 结构、RUNBOOK 命令契约（引用 `carlos-flywheel` 命令必须真实存在）与核心脚本；`doctor` 额外检查 JSONL、运行锁、报告与 `schedulesLock.digest`。`overview` 汇总任务/经验/运行/发布后复盘，并显示运行锁（active/expired/invalid）与告警（open 总数及 P0/P1）摘要；健康检查有错误时仍显示看板，但退出码为 `1`。`task next` 按优先级与依赖选择就绪任务，`--claim --by <runId>` 可原子认领；非法任务状态会被拒绝。
 
-更多示例见 [examples/README.md](examples/README.md)；所有子命令帮助可用 `carlos-flywheel <命令> --help` 查看。
+构建记录：`carlos-flywheel journal record-build --version <ver> --build-dir <dir>`；必须显式传 `--build-dir`（或项目配置 `buildDir` / 环境变量 `CARLOS_FLYWHEEL_BUILD_DIR`），缺少时返回 `BUILD_DIR_REQUIRED`，不再从 `--repo` 推导默认构建目录。
+
+输出约定：`learn`、`task`、`journal` 默认输出人类可读摘要，加 `--json` 输出机器可读 JSON（stdout 仅结构化结果，人类提示与错误走 stderr）；`verify`/`doctor`/`overview`/`status`/`project *` 默认人类可读，加 `--json` 输出 JSON。
+
+更多示例见 [examples/README.md](examples/README.md)；所有子命令帮助可用 `carlos-flywheel <命令> --help` 或 `carlos-flywheel help <命令>` 查看。
 
 ## 核心能力
 

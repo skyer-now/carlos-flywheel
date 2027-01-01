@@ -53,16 +53,16 @@ test('无 Carlos Flow 依赖的 generic 项目端到端可用', () => {
     assert.equal(verify.json.ok, true);
     assert.equal(verify.json.project.workflow, 'generic');
 
-    const learn = run(['learn', 'add', '--project', 'demo', '--type', 'lesson', '--summary', '通用项目可独立运行'], env);
+    const learn = run(['learn', 'add', '--project', 'demo', '--type', 'lesson', '--summary', '通用项目可独立运行', '--json'], env);
     assert.equal(learn.code, 0, learn.stderr || learn.stdout);
     assert.equal(learn.json.ok, true);
-    const task = run(['task', 'add', '--project', 'demo', '--title', '验证通用工作流', '--priority', 'P2'], env);
+    const task = run(['task', 'add', '--project', 'demo', '--title', '验证通用工作流', '--priority', 'P2', '--json'], env);
     assert.equal(task.code, 0, task.stderr || task.stdout);
     assert.equal(task.json.ok, true);
-    const journal = run(['journal', 'start', '--project', 'demo', '--lock', 'summary', '--window', '22:00', '--date', '2026-12-31'], env);
+    const journal = run(['journal', 'start', '--project', 'demo', '--lock', 'summary', '--window', '22:00', '--date', '2026-12-31', '--json'], env);
     assert.equal(journal.code, 0, journal.stderr || journal.stdout);
     assert.equal(journal.json.ok, true);
-    const finish = run(['journal', 'finish', '--project', 'demo', '--run', journal.json.runId, '--result', 'skipped'], env);
+    const finish = run(['journal', 'finish', '--project', 'demo', '--run', journal.json.runId, '--result', 'skipped', '--json'], env);
     assert.equal(finish.code, 0, finish.stderr || finish.stdout);
     const health = run(['weekly-health', '--project', 'demo', '--dry-run'], env);
     assert.equal(health.code, 0, health.stderr || health.stdout);

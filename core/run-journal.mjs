@@ -4,17 +4,17 @@
  *
  * 用法：
  *   node core/run-journal.mjs start --lock submit|prepare|summary|node --window 02:00|0930|1100|1700|2200 [--date YYYY-MM-DD] [--ttl-minutes N] [--workspace DIR]
- *   node scripts/run-journal.mjs heartbeat --run <runId> [--extend-minutes N]
- *   node scripts/run-journal.mjs step --run <runId> --name <step> --status running|ok|failed|skipped [--detail text] [--extend-minutes N]
- *   node scripts/run-journal.mjs submit-begin --run <runId> --prepared-id <id> --version <ver> [--sha256 <sha>]
- *   node scripts/run-journal.mjs submit-result --run <runId> --submission-id <id> --release-id <id> --outcome <text>
- *   node scripts/run-journal.mjs cost --run <runId> --tokens <N> [--cost <C>]
- *   node scripts/run-journal.mjs record-build --version <ver> [--build-dir DIR] [--install-dir DIR] [--repo DIR]
- *   node scripts/run-journal.mjs finish --run <runId> --result approved|rejected|skipped|failed|needs_attention|env_error [--report <path>]
- *   node scripts/run-journal.mjs status --run <runId>|--latest [--date YYYY-MM-DD]
- *   node scripts/run-journal.mjs list [--date YYYY-MM-DD]
- *   node scripts/run-journal.mjs unlock --run <runId> --force --reason <text>
- *   node scripts/run-journal.mjs recover [--apply]  # 清理过期运行锁（默认 dry-run）
+ *   node core/run-journal.mjs heartbeat --run <runId> [--extend-minutes N]
+ *   node core/run-journal.mjs step --run <runId> --name <step> --status running|ok|failed|skipped [--detail text] [--extend-minutes N]
+ *   node core/run-journal.mjs submit-begin --run <runId> --prepared-id <id> --version <ver> [--sha256 <sha>]
+ *   node core/run-journal.mjs submit-result --run <runId> --submission-id <id> --release-id <id> --outcome <text>
+ *   node core/run-journal.mjs cost --run <runId> --tokens <N> [--cost <C>]
+ *   node core/run-journal.mjs record-build --version <ver> [--build-dir DIR] [--install-dir DIR] [--repo DIR]
+ *   node core/run-journal.mjs finish --run <runId> --result approved|rejected|skipped|failed|needs_attention|env_error [--report <path>]
+ *   node core/run-journal.mjs status --run <runId>|--latest [--date YYYY-MM-DD]
+ *   node core/run-journal.mjs list [--date YYYY-MM-DD]
+ *   node core/run-journal.mjs unlock --run <runId> --force --reason <text>
+ *   node core/run-journal.mjs recover [--apply]  # 清理过期运行锁（默认 dry-run）
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -70,7 +70,7 @@ function parseArgs(argv) {
     else if (a === '--cost') out.cost = Number(argv[++i]);
     else if (a === '--minutes') out.minutes = Number(argv[++i]);
     else if (a === '--note') out.note = argv[++i];
-    else if (a === '--help' || a === '-h') { console.log('See header of scripts/run-journal.mjs'); process.exit(0); }
+    else if (a === '--help' || a === '-h') { console.log('运行 carlos-flywheel --help 查看全局命令，或 carlos-flywheel <命令> --help 查看子命令用法'); process.exit(0); }
     else { console.error('Unknown argument: ' + a); process.exit(2); }
   }
   return out;
