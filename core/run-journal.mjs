@@ -3,7 +3,7 @@
  * 自动开发｜窗口运行锁与步骤检查点（P0-1）
  *
  * 用法：
- *   node core/run-journal.mjs start --lock submit|prepare|summary|node --window 02:00|0930|1100|1700|2200 [--date YYYY-MM-DD] [--ttl-minutes N] [--workspace DIR]
+ *   node core/run-journal.mjs start --lock submit|prepare|summary|node --window 0000|0200|0800|0930|1100|1400|1700|2000|2200 [--date YYYY-MM-DD] [--ttl-minutes N] [--workspace DIR]
  *   node core/run-journal.mjs heartbeat --run <runId> [--extend-minutes N]
  *   node core/run-journal.mjs step --run <runId> --name <step> --status running|ok|failed|skipped [--detail text] [--extend-minutes N]
  *   node core/run-journal.mjs submit-begin --run <runId> --prepared-id <id> --version <ver> [--sha256 <sha>]
@@ -33,7 +33,8 @@ const DEFAULT_WORKSPACE = path.resolve(__dirname, '..');
 const FINISH_RESULTS = new Set(['approved', 'rejected', 'skipped', 'failed', 'needs_attention', 'env_error']);
 const STEP_NAMES = new Set(['preflight', 'plan-scan', 'sentinel', 'prepare', 'submit', 'submit-begin', 'await-result', 'record', 'report', 'prepare-next', 'research', 'implement', 'test', 'build', 'install', 'commit', 'finish', 'verify-release', 'summary', 'other']);
 const LOCK_TYPES = new Set(['submit', 'prepare', 'node', 'summary']);
-const NODE_SLOTS = new Set(['0930', '1100', '1700', '2200']);
+// 新旧自动开发窗口并集：当前六窗口（0000/0200/0800/1400/2000/2200）与兼容保留的旧窗口（0930/1100/1700/2200）。
+const NODE_SLOTS = new Set(['0000', '0200', '0800', '0930', '1100', '1400', '1700', '2000', '2200']);
 function isValidLockType(v) { return typeof v === 'string' && (/^(submit|prepare|node|summary|research|release)$/.test(v) || /^[a-z][a-z0-9-]{0,30}$/.test(v)); }
 
 function parseArgs(argv) {
@@ -144,7 +145,7 @@ function cmdStart(args) {
   if (!args.window) { console.error('start requires --window HH:mm'); process.exit(2); }
   if (args.lock === 'node') {
     const slot = normalizeNodeSlot(args.window);
-    if (!slot) { console.error('node lock requires --window <0930|1100|1700|2200>'); process.exit(2); }
+    if (!slot) { console.error('node lock requires --window <0000|0200|0800|0930|1100|1400|1700|2000|2200>'); process.exit(2); }
     args.window = slot;
   }
   const ttl = Number.isFinite(args.ttlMinutes) && args.ttlMinutes > 0 ? args.ttlMinutes : (args.lock === 'submit' ? 20 : 240);

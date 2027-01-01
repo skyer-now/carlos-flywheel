@@ -117,13 +117,44 @@ test('节点锁 node：按槽位互斥、释放、无效槽位拒绝与 repo 记
     const finishTakeover = runJournal(['finish', '--workspace', ws, '--run', takeover.json.runId, '--result', 'skipped']);
     assert.equal(finishTakeover.code, 0, finishTakeover.stderr || finishTakeover.stdout);
 
-    const bad = runJournal(['start', '--workspace', ws, '--lock', 'node', '--window', '02:00', '--date', '2026-12-31']);
-    assert.equal(bad.code, 2);
-    assert.match(bad.stderr, /node lock requires --window <0930\|1100\|1700\|2200>/);
-    assert.equal(fs.existsSync(path.join(ws, 'runs', '.lock.node-0200')), false);
+    for (const badWindow of ['0500', '12:34']) {
+      const bad = runJournal(['start', '--workspace', ws, '--lock', 'node', '--window', badWindow, '--date', '2026-12-31']);
+      assert.equal(bad.code, 2, bad.stderr || bad.stdout);
+      assert.match(bad.stderr, /node lock requires --window <0000\|0200\|0800\|0930\|1100\|1400\|1700\|2000\|2200>/);
+      assert.equal(fs.existsSync(path.join(ws, 'runs', `.lock.node-${badWindow.replace(':', '')}`)), false);
+    }
 
     const noWindow = runJournal(['start', '--workspace', ws, '--lock', 'node', '--date', '2026-12-31']);
     assert.equal(noWindow.code, 2);
+  } finally {
+    fs.rmSync(ws, { recursive: true, force: true });
+  }
+});
+
+test('节点锁 node：新旧窗口（0000/0200/0800/0930/1100/1400/1700/2000/2200）均可用且锁文件按窗口隔离', () => {
+  const ws = makeWorkspace();
+  try {
+    for (const win of ['0000', '0200', '0800', '1400', '2000']) {
+      const started = runJournal(['start', '--workspace', ws, '--lock', 'node', '--window', win, '--date', '2026-12-31']);
+      assert.equal(started.code, 0, `${win}: ${started.stderr || started.stdout}`);
+      assert.equal(started.json.ok, true, win);
+      assert.equal(started.json.window, win);
+      assert.equal(started.json.lockType, 'node');
+      assert.equal(path.basename(started.json.lockFile), `.lock.node-${win}`);
+      assert.equal(fs.existsSync(path.join(ws, 'runs', `.lock.node-${win}`)), true, win);
+      const finished = runJournal(['finish', '--workspace', ws, '--run', started.json.runId, '--result', 'skipped']);
+      assert.equal(finished.code, 0, `${win}: ${finished.stderr || finished.stdout}`);
+      assert.equal(fs.existsSync(path.join(ws, 'runs', `.lock.node-${win}`)), false, win);
+    }
+    for (const legacy of ['0930', '1100', '1700', '2200']) {
+      const started = runJournal(['start', '--workspace', ws, '--lock', 'node', '--window', legacy, '--date', '2026-12-31']);
+      assert.equal(started.code, 0, `${legacy}: ${started.stderr || started.stdout}`);
+      assert.equal(started.json.ok, true, legacy);
+      assert.equal(started.json.window, legacy);
+      assert.equal(path.basename(started.json.lockFile), `.lock.node-${legacy}`);
+      const finished = runJournal(['finish', '--workspace', ws, '--run', started.json.runId, '--result', 'skipped']);
+      assert.equal(finished.code, 0, `${legacy}: ${finished.stderr || finished.stdout}`);
+    }
   } finally {
     fs.rmSync(ws, { recursive: true, force: true });
   }
