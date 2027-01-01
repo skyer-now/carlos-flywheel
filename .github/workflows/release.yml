@@ -25,8 +25,18 @@ jobs:
           ref: ${{ inputs.ref }}
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: 22
+          registry-url: https://registry.npmjs.org
       - name: Publish
-        run: npm publish --access public --provenance --tag "${{ inputs.npm_tag }}"
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NPM_TAG: ${{ inputs.npm_tag }}
+        run: |
+          if [ -z "${NPM_TOKEN:-}" ]; then
+            echo "NPM_TOKEN repository secret is not configured" >&2
+            exit 1
+          fi
+          npm publish --access public --tag "$NPM_TAG"
       - name: Verify registry
         run: npm view carlos-flywheel version dist-tags --json
