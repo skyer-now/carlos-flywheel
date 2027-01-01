@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { zonedParts } from '../core/state-io.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const HUB = path.resolve(HERE, '..');
@@ -136,7 +137,7 @@ test('overview 与 weekly-health：汇总任务/经验/运行/发布后复盘并
     assert.equal(wh.json.postRelease.ineffective, 1);
     assert.equal(wh.json.postRelease.inconclusive, 1);
     assert.equal(wh.json.postRelease.pending, 1);
-    const md = fs.readFileSync(path.join(ws, 'reports', `weekly-health-${new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date())}.md`), 'utf8');
+    const md = fs.readFileSync(path.join(ws, 'reports', `weekly-health-${zonedParts(new Date(), 'Asia/Shanghai').date}.md`), 'utf8');
     assert.match(md, /发布后复盘：4 条/);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });

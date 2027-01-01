@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { zonedParts } from '../core/state-io.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const HUB = path.resolve(HERE, '..');
@@ -39,7 +40,7 @@ test('Flywheel 共享内核：项目配置 + 学习/任务/运行记录/告警�
     execFileSync('git', ['add', '.'], { cwd: repo });
     execFileSync('git', ['commit', '-qm', 'init'], { cwd: repo });
 
-    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date());
+    const today = zonedParts(new Date(), 'Asia/Shanghai').date;
     const state = {
       schema: 2, rev: 0, status: 'active', timezone: 'Asia/Shanghai',
       projectId: 'demo', workflow: 'public-release', repo,
