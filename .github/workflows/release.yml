@@ -1,0 +1,32 @@
+name: Release to npm
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Git ref to publish (tag or branch)
+        required: true
+        default: main
+      npm_tag:
+        description: npm dist-tag
+        required: true
+        default: latest
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Publish
+        run: npm publish --access public --provenance --tag "${{ inputs.npm_tag }}"
+      - name: Verify registry
+        run: npm view carlos-flywheel version dist-tags --json
