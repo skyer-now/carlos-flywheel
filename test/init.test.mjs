@@ -91,6 +91,38 @@ test('carlos-flywheel init：dry-run 不写盘，正式初始化生成配置/工
   }
 });
 
+test('carlos-flywheel init --dry-run：文本输出列出将创建项与下一步，且不写盘', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'carlos-flywheel-init-dry-text-'));
+  try {
+    const repo = path.join(tmp, 'demo-app');
+    const home = path.join(tmp, 'home');
+    fs.mkdirSync(repo, { recursive: true });
+    fs.writeFileSync(path.join(repo, 'package.json'), JSON.stringify({ name: 'demo-app', version: '1.2.3' }, null, 2) + '\n');
+    execFileSync('git', ['init', '-q'], { cwd: repo });
+    execFileSync('git', ['config', 'user.email', 'init-test@example.invalid'], { cwd: repo });
+    execFileSync('git', ['config', 'user.name', 'init-test'], { cwd: repo });
+    const env = { CARLOS_FLYWHEEL_HOME: home };
+
+    const dry = run(['init', '--repo', repo, '--dry-run'], env);
+    assert.equal(dry.code, 0, dry.stderr || dry.stdout);
+    assert.match(dry.stdout, /\[dry-run\]/);
+    assert.match(dry.stdout, /配置：/);
+    assert.match(dry.stdout, /工作区：/);
+    assert.match(dry.stdout, /RUNBOOK\.md/);
+    assert.match(dry.stdout, /state\.json/);
+    for (const sub of ['runs/', 'reports/', 'requirements/', 'research/', 'reviews/', 'specs/', 'tasks/']) {
+      assert.ok(dry.stdout.includes(sub), `文本输出缺少子目录 ${sub}`);
+    }
+    assert.ok(dry.stdout.includes('carlos-flywheel verify --project demo-app'), dry.stdout);
+
+    // 负对照：dry-run 不创建项目配置与工作区
+    assert.equal(fs.existsSync(path.join(home, 'projects', 'demo-app.json')), false);
+    assert.equal(fs.existsSync(path.join(home, 'workspaces', 'demo-app')), false);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
 test('carlos-flywheel init：校验 repo、id、repo/workspace 与 workflow，支持自定义 --id/--workspace/--workflow', () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'carlos-flywheel-init-err-'));
   try {
