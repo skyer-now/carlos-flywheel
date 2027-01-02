@@ -47,6 +47,7 @@ const graphFile = path.join(args.workspace, 'task-graph.jsonl');
 const lockFile = path.join(args.workspace, 'runs', '.task-graph.lock');
 const TASK_STATUSES = new Set(['queued', 'in_progress', 'blocked', 'done', 'cancelled']);
 const PRIORITY_RANK = { P0: 0, P1: 1, P2: 2, P3: 3 };
+const TASK_PRIORITIES = new Set(Object.keys(PRIORITY_RANK));
 function isReady(task, list) {
   if (!task || task.status !== 'queued' || task.claimedBy) return false;
   const deps = Array.isArray(task.deps) ? task.deps : [];
@@ -100,17 +101,25 @@ function withLock(fn) {
 
 if (cmd === 'add') {
   if (!args.title) { console.error('add requires --title'); process.exit(2); }
+  const priority = args.priority || 'P2';
+  if (!TASK_PRIORITIES.has(priority)) {
+    console.log(JSON.stringify({ ok: false, code: 'INVALID_PRIORITY', priority, message: '无效任务优先级：' + priority + '；可用优先级：' + [...TASK_PRIORITIES].join('、') }, null, 2));
+    process.exit(2);
+  }
   const res = withLock(() => {
     const list = load();
+    const missingDeps = (args.deps || []).filter((d) => !list.some((x) => x.id === d));
+    if (missingDeps.length) return { ok: false, code: 'DEP_NOT_FOUND', deps: missingDeps, message: '依赖任务不存在：' + missingDeps.join('、') };
     const id = 'T-' + crypto.createHash('sha1').update(args.title + '|' + (args.source || '')).digest('hex').slice(0, 8);
     const existing = list.find((x) => x.id === id);
     if (existing) return { ok: true, duplicate: true, task: existing };
-    const task = { id, title: redactText(args.title, 200), priority: args.priority || 'P2', status: 'queued', deps: args.deps, attempts: 0, outcome: null, claimedBy: null, source: args.source || 'manual', evidence: args.evidence, createdAt: nowIso(), updatedAt: nowIso() };
+    const task = { id, title: redactText(args.title, 200), priority, status: 'queued', deps: args.deps, attempts: 0, outcome: null, claimedBy: null, source: args.source || 'manual', evidence: args.evidence, createdAt: nowIso(), updatedAt: nowIso() };
     list.push(task);
     save(list);
     return { ok: true, task };
   });
   console.log(JSON.stringify(res, null, 2));
+  if (!res.ok) process.exit(2);
 } else if (cmd === 'next') {
   if (args.claim && !args.by) { console.error('task next --claim 需要 --by <runId>'); process.exit(2); }
   const res = withLock(() => {

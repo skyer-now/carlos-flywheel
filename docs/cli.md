@@ -47,7 +47,8 @@ carlos-flywheel journal start --project demo --lock node --window 0800 --json
 
 - `task show <id>` (or `--id`): read-only view of the task, `ready`, `deps` (including missing/pending), `dependents`, `blockers`, and `linkedLearnings`; unknown id returns `ok:false`, `code:"NOT_FOUND"`, exit `1`; missing id returns exit `2`.
 - `task next` with no ready task returns `ok:true`, `task:null`, `reason:"no_ready_task"`; it also returns `blockersCount`/`blockers` (up to 20 non-ready tasks with reasons such as `status:*`, `claimed:*`, `waiting_dep:*`, `missing_dep:*`).
-- `learn add --task-id <taskId>` stores `taskId` (only affects dedupe keys for new records with taskId; historical records remain compatible); `learn list --task-id <taskId>` filters; rendered learnings show `taskId`.
+- `task add` validates priority (`P0/P1/P2/P3`; invalid returns `INVALID_PRIORITY`) and dependency existence (`DEP_NOT_FOUND`); both exit `2` and refuse to write `task-graph.jsonl`.
+- `learn add --task-id <taskId>` stores `taskId`, validates the task exists in `task-graph.jsonl` (`TASK_NOT_FOUND`, exit `2`, no `learnings.jsonl` write), and only affects dedupe keys for new records with taskId (`learn list --task-id` filters; historical records remain compatible).
 
 ## Explicit project config and data sources
 

@@ -25,7 +25,11 @@ test('任务上下文：task show 汇总依赖/反向依赖/blockers/关联经�
     const a = task(ws, ['add', '--title', 'A', '--priority', 'P1']).json.task;
     const b = task(ws, ['add', '--title', 'B', '--priority', 'P0', '--deps', a.id]).json.task;
     const c = task(ws, ['add', '--title', 'C', '--priority', 'P2', '--deps', b.id]).json.task;
-    const d = task(ws, ['add', '--title', 'D', '--priority', 'P0', '--deps', 'missing-task']).json.task;
+    const d = task(ws, ['add', '--title', 'D', '--priority', 'P0']).json.task;
+    const graphFile = path.join(ws, 'task-graph.jsonl');
+    const gl = fs.readFileSync(graphFile, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+    gl.find((t) => t.id === d.id).deps = ['missing-task'];
+    fs.writeFileSync(graphFile, gl.map((t) => JSON.stringify(t)).join('\n') + '\n');
 
     const lA = learn(ws, ['add', '--type', 'lesson', '--summary', '任务 A 的复盘经验', '--task-id', a.id]);
     assert.equal(lA.code, 0, lA.stderr || lA.stdout);

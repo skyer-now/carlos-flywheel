@@ -54,7 +54,11 @@ test('task next：按优先级/依赖选就绪任务，支持原子认领、空�
     const a = add('A-P1', 'P1');
     const b = add('B-P0-depA', 'P0', [a.id]);
     const c = add('C-P2', 'P2');
-    add('D-P0-missing-dep', 'P0', ['no-such-task']);
+    const dRec = add('D-P0-missing-dep', 'P0');
+    const graphFile = path.join(ws, 'task-graph.jsonl');
+    const graphLines = fs.readFileSync(graphFile, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+    const legacyD = graphLines.find((t) => t.id === dRec.id); legacyD.deps = ['missing-task'];
+    fs.writeFileSync(graphFile, graphLines.map((t) => JSON.stringify(t)).join('\n') + '\n');
 
     const n1 = runScript('core/task-graph.mjs', ['next', '--workspace', ws]);
     assert.equal(n1.code, 0, n1.stderr || n1.stdout);

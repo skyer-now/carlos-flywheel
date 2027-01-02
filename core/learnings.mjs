@@ -124,6 +124,17 @@ if (cmd === 'add') {
   const key = dedupeKeyOf(args);
   const id = idOf(key);
   const res = withLearnLock(args.workspace, () => {
+    if (args.taskId) {
+      const taskFile = path.join(args.workspace, 'task-graph.jsonl');
+      const taskIds = new Set();
+      if (fs.existsSync(taskFile)) {
+        for (const line of fs.readFileSync(taskFile, 'utf8').split('\n')) {
+          if (!line.trim()) continue;
+          try { const t = JSON.parse(line); if (t && t.id) taskIds.add(String(t.id)); } catch { /* 忽略坏行 */ }
+        }
+      }
+      if (!taskIds.has(String(args.taskId))) return { ok: false, code: 'TASK_NOT_FOUND', taskId: args.taskId, message: '关联任务不存在：' + args.taskId };
+    }
     const all = loadAll(args.workspace);
     const existing = all.find((x) => x.id === id);
     if (existing) return { ok: true, duplicate: true, learning: existing };
@@ -142,6 +153,7 @@ if (cmd === 'add') {
     return { ok: true, learning: rec, meta };
   });
   console.log(JSON.stringify(res, null, 2));
+  if (!res.ok) process.exit(2);
 } else if (cmd === 'list') {
   let list = loadAll(args.workspace);
   if (args.status) list = list.filter((x) => x.status === args.status);

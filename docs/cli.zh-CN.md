@@ -77,7 +77,8 @@ carlos-flywheel log-review --project demo --dry-run
 
 - `task show <id>`（也支持 `--id`）：只读返回任务详情、`ready`、`deps`（含缺失/未完成状态）、`dependents`、`blockers` 和 `linkedLearnings`（匹配 `taskId` 或 `requirementId`）；未知任务返回 `ok:false`、`code:"NOT_FOUND"` 与退出码 `1`，缺少 id 返回退出码 `2`。
 - `task next` 额外返回 `blockersCount` 与 `blockers`（最多 20 条未就绪任务，原因如 `status:*`、`claimed:*`、`waiting_dep:*`、`missing_dep:*`），便于定位队列卡住原因。
-- `learn add --task-id <taskId>`：在经验记录中保存 `taskId`，并只在带 `taskId` 时改变去重键后缀（历史无 taskId 记录保持原格式与去重结果）；`learn list --task-id <taskId>` 按任务筛选；经验库 Markdown 显示 `taskId`。
+- `task add` 校验 priority（仅 P0/P1/P2/P3，非法返回 `INVALID_PRIORITY`）与依赖存在性（`DEP_NOT_FOUND`），失败退出码 2 且不写 `task-graph.jsonl`。
+- `learn add --task-id <taskId>`：在经验记录中保存 `taskId` 并校验任务存在于 `task-graph.jsonl`（不存在返回 `TASK_NOT_FOUND`，退出码 2，不写 `learnings.jsonl`）；只在带 `taskId` 时改变去重键后缀（历史无 taskId 记录保持原格式与去重结果）；`learn list --task-id <taskId>` 按任务筛选；经验库 Markdown 显示 `taskId`。
 - 旧版读取方会忽略新增的 `taskId` 字段；无需迁移现有 JSONL/state。
 
 ## 项目配置与显式数据源
