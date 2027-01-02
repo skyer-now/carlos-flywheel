@@ -88,7 +88,7 @@ test('任务上下文：task show 汇总依赖/反向依赖/blockers/关联经�
     assert.ok(next.json.blockers.some((x) => x.id === b.id && x.reasons.includes('waiting_dep:' + a.id)));
     assert.ok(next.json.blockers.some((x) => x.id === d.id && x.reasons.includes('missing_dep:missing-task')));
 
-    const doneA = task(ws, ['update', '--id', a.id, '--status', 'done']);
+    const doneA = task(ws, ['update', '--id', a.id, '--status', 'done', '--outcome', 'done']);
     assert.equal(doneA.code, 0);
     const showB2 = task(ws, ['show', b.id]);
     assert.equal(showB2.json.ready, true);

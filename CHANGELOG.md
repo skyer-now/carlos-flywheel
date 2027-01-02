@@ -2,6 +2,12 @@
 
 本项目遵循语义化版本的发布记录；README 只描述当前使用方式，版本变化记录在此。
 
+## 0.6.2（2027-01-03）
+### Fixed
+
+- task update --status done 必须提供非空 --outcome，缺失或纯空白返回 OUTCOME_REQUIRED（退出码 2），任务状态与 task-graph.jsonl 保持不变。
+- 修正 task update / task show 人类可读输出误用新增任务文案（added/已添加）的问题；四语 help/docs 同步说明。
+
 ## 0.6.1（2027-01-02）
 ### Fixed
 

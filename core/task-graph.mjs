@@ -180,6 +180,10 @@ if (cmd === 'add') {
 } else if (cmd === 'update') {
   if (!args.id || !args.status) { console.error('update requires --id --status'); process.exit(2); }
   if (!TASK_STATUSES.has(args.status)) { console.error('无效任务状态：' + args.status + '；可用状态：' + [...TASK_STATUSES].join('、')); process.exit(2); }
+  if (args.status === 'done' && (!args.outcome || !String(args.outcome).trim())) {
+    console.log(JSON.stringify({ ok: false, code: 'OUTCOME_REQUIRED', message: 'task update --status done 需要非空 --outcome' }, null, 2));
+    process.exit(2);
+  }
   const res = withLock(() => {
     const list = load();
     const t = list.find((x) => x.id === args.id);

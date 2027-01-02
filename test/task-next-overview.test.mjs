@@ -82,7 +82,7 @@ test('task next：按优先级/依赖选就绪任务，支持原子认领、空�
     const n2 = runScript('core/task-graph.mjs', ['next', '--workspace', ws]);
     assert.equal(n2.json.task.id, c.id, 'B 依赖 A 未完成、D 依赖缺失，应选 C');
 
-    const done = runScript('core/task-graph.mjs', ['update', '--workspace', ws, '--id', a.id, '--status', 'done']);
+    const done = runScript('core/task-graph.mjs', ['update', '--workspace', ws, '--id', a.id, '--status', 'done', '--outcome', 'done']);
     assert.equal(done.code, 0, done.stderr || done.stdout);
     const n3 = runScript('core/task-graph.mjs', ['next', '--workspace', ws]);
     assert.equal(n3.json.task.id, b.id, 'A 完成后 B(P0) 应优先于 C(P2)');

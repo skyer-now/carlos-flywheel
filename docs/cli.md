@@ -45,6 +45,7 @@ carlos-flywheel journal start --project demo --lock node --window 0800 --json
 
 ## Task context and learning links
 
+- `task update --status done` requires a non-empty `--outcome`; otherwise returns `OUTCOME_REQUIRED` (exit `2`) and leaves the task unchanged.
 - `task show <id>` (or `--id`): read-only view of the task, `ready`, `deps` (including missing/pending), `dependents`, `blockers`, and `linkedLearnings`; unknown id returns `ok:false`, `code:"NOT_FOUND"`, exit `1`; missing id returns exit `2`.
 - `task next` with no ready task returns `ok:true`, `task:null`, `reason:"no_ready_task"`; it also returns `blockersCount`/`blockers` (up to 20 non-ready tasks with reasons such as `status:*`, `claimed:*`, `waiting_dep:*`, `missing_dep:*`).
 - `task add` validates priority (`P0/P1/P2/P3`; invalid returns `INVALID_PRIORITY`) and dependency existence (`DEP_NOT_FOUND`); both exit `2` and refuse to write `task-graph.jsonl`.

@@ -75,6 +75,7 @@ carlos-flywheel log-review --project demo --dry-run
 
 ## 任务上下文与经验关联
 
+- `task update --status done` 必须提供非空 `--outcome`，否则返回 `OUTCOME_REQUIRED`（退出码 2）且任务状态不变。
 - `task show <id>`（也支持 `--id`）：只读返回任务详情、`ready`、`deps`（含缺失/未完成状态）、`dependents`、`blockers` 和 `linkedLearnings`（匹配 `taskId` 或 `requirementId`）；未知任务返回 `ok:false`、`code:"NOT_FOUND"` 与退出码 `1`，缺少 id 返回退出码 `2`。
 - `task next` 额外返回 `blockersCount` 与 `blockers`（最多 20 条未就绪任务，原因如 `status:*`、`claimed:*`、`waiting_dep:*`、`missing_dep:*`），便于定位队列卡住原因。
 - `task add` 校验 priority（仅 P0/P1/P2/P3，非法返回 `INVALID_PRIORITY`）与依赖存在性（`DEP_NOT_FOUND`），失败退出码 2 且不写 `task-graph.jsonl`。
