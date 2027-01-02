@@ -2,10 +2,10 @@
 
 本项目遵循语义化版本的发布记录；README 只描述当前使用方式，版本变化记录在此。
 
-## Unreleased
-
+## 0.6.0（2027-01-02）
 ### Added
 
+- **不兼容变更（默认语言）**：默认输出语言由中文改为英语（en）；需要中文请使用 `--lang zh` 或 `CARLOS_FLYWHEEL_LANG=zh` 或项目配置 `"language":"zh"`；历史项目无 language 时默认英语。
 - 默认语言调整为英语（en），新增 `--lang en|zh|ja|ru`、`CARLOS_FLYWHEEL_LANG` 与项目配置 `language`；非法语言返回退出码 2。
 - CLI 帮助、顶层命令人类输出、init/错误提示、learn/task/journal 渲染与 overview 支持四语言；`--json` 字段与错误码保持语言无关。
 - 新增四语 README（README.md / README.zh-CN.md / README.ja.md / README.ru.md）、四语 CLI 文档（docs/cli.*）、i18n 说明（docs/i18n.md）与四语 RUNBOOK 模板；init 按语言选择模板。
