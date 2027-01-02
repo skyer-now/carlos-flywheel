@@ -2,6 +2,13 @@
 
 本项目遵循语义化版本的发布记录；README 只描述当前使用方式，版本变化记录在此。
 
+## 0.6.1（2027-01-02）
+### Fixed
+
+- `task add` 校验 `priority` 仅允许 `P0/P1/P2/P3`（非法返回 `INVALID_PRIORITY`），并校验 `--deps` 任务存在于任务图（缺失返回 `DEP_NOT_FOUND`）；失败退出码 2 且不写 `task-graph.jsonl`。
+- `learn add --task-id` 校验任务存在于 `task-graph.jsonl`（缺失返回 `TASK_NOT_FOUND`）；失败退出码 2 且不写 `learnings.jsonl`；未传 `--task-id` 行为不变。
+- 补齐正/负对照测试、CLI 帮助与四语 CLI 文档说明；`--json` 字段与既有正向行为兼容。
+
 ## 0.6.0（2027-01-02）
 ### Added
 
