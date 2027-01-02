@@ -15,7 +15,7 @@ const STATE_IO = pathToFileURL(path.join(HUB, 'core', 'state-io.mjs')).href;
 function runCli(args, env = {}) {
   const r = spawnSync(process.execPath, [CLI, ...args], {
     cwd: HUB, encoding: 'utf8', windowsHide: true, timeout: 30000,
-    env: { ...process.env, ...env },
+    env: { ...process.env, CARLOS_FLYWHEEL_LANG: 'zh', ...env },
   });
   let json = null;
   try { json = JSON.parse(r.stdout); } catch { /* ignore */ }

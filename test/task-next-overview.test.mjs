@@ -16,12 +16,12 @@ function cleanEnv(extra = {}) {
   return { ...env, ...extra };
 }
 function runScript(script, args, env = {}) {
-  const r = spawnSync(process.execPath, [path.join(HUB, script), ...args], { cwd: HUB, encoding: 'utf8', windowsHide: true, timeout: 30000, env: cleanEnv(env) });
+  const r = spawnSync(process.execPath, [path.join(HUB, script), ...args], { cwd: HUB, encoding: 'utf8', windowsHide: true, timeout: 30000, env: cleanEnv({ CARLOS_FLYWHEEL_LANG: 'zh', ...env }) });
   let json = null; try { json = JSON.parse(r.stdout); } catch { /* ignore */ }
   return { code: r.status, stdout: r.stdout, stderr: r.stderr, json };
 }
 function runCli(args, env = {}) {
-  const r = spawnSync(process.execPath, [CLI, ...args], { cwd: HUB, encoding: 'utf8', windowsHide: true, timeout: 30000, env: cleanEnv(env) });
+  const r = spawnSync(process.execPath, [CLI, ...args], { cwd: HUB, encoding: 'utf8', windowsHide: true, timeout: 30000, env: cleanEnv({ CARLOS_FLYWHEEL_LANG: 'zh', ...env }) });
   let json = null; try { json = JSON.parse(r.stdout); } catch { /* ignore */ }
   return { code: r.status, stdout: r.stdout, stderr: r.stderr, json };
 }
@@ -174,8 +174,8 @@ test('overview：汇总运行锁（active/expired/invalid）与告警（open/P0/
     const docs = ['README.md', 'docs/cli.md'].map((f) => fs.readFileSync(path.join(HUB, f), 'utf8')).join('\n');
     assert.match(docs, /task next/);
     assert.match(docs, /no_ready_task/);
-    assert.match(docs, /运行锁/);
-    assert.match(docs, /告警/);
+    assert.match(docs, /locks|运行锁/i);
+    assert.match(docs, /alerts|告警/i);
     const help = runScript('core/task-graph.mjs', ['next', '--workspace', ws]);
     assert.equal(help.code, 0);
   } finally {

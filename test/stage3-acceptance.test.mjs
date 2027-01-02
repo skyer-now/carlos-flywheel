@@ -16,6 +16,7 @@ function cleanEnv(home) {
   const env = { ...process.env };
   for (const k of Object.keys(env)) if (k.startsWith('CARLOS_FLYWHEEL_')) delete env[k];
   env.CARLOS_FLYWHEEL_HOME = home;
+  env.CARLOS_FLYWHEEL_LANG = 'zh';
   return env;
 }
 function run(args, env) {

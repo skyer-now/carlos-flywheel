@@ -20,13 +20,13 @@ function cleanEnv(extra = {}) {
   return { ...env, ...extra };
 }
 function runCli(args, env = {}) {
-  const r = spawnSync(process.execPath, [CLI, ...args], { cwd: HUB, encoding: 'utf8', windowsHide: true, timeout: 30000, env: cleanEnv(env) });
+  const r = spawnSync(process.execPath, [CLI, ...args], { cwd: HUB, encoding: 'utf8', windowsHide: true, timeout: 30000, env: cleanEnv({ CARLOS_FLYWHEEL_LANG: 'zh', ...env }) });
   let json = null;
   try { json = JSON.parse(r.stdout); } catch { /* ignore */ }
   return { code: r.status, stdout: r.stdout, stderr: r.stderr, json };
 }
 function runScript(script, args, env = {}) {
-  const r = spawnSync(process.execPath, [path.join(HUB, script), ...args], { cwd: HUB, encoding: 'utf8', windowsHide: true, timeout: 30000, env: cleanEnv(env) });
+  const r = spawnSync(process.execPath, [path.join(HUB, script), ...args], { cwd: HUB, encoding: 'utf8', windowsHide: true, timeout: 30000, env: cleanEnv({ CARLOS_FLYWHEEL_LANG: 'zh', ...env }) });
   let json = null;
   try { json = JSON.parse(r.stdout); } catch { /* ignore */ }
   return { code: r.status, stdout: r.stdout, stderr: r.stderr, json };
@@ -244,20 +244,22 @@ test('文档/发布配置：README 用户视角、CHANGELOG、内部文档移除
   const readme = fs.readFileSync(path.join(HUB, 'README.md'), 'utf8');
   assert.ok(!readme.includes('曾用暂名'));
   assert.ok(!readme.includes('当前仓库已按公开发布准备'));
-  assert.match(readme, /5 分钟/);
-  assert.match(readme, /边界/);
-  assert.match(readme, /退出码/);
-  assert.match(readme, /参数数组/);
-  assert.match(readme, /不支持.*管道/);
+  assert.match(readme, /Five-minute quickstart|quickstart/i);
+  assert.match(readme, /boundaries/i);
+  assert.match(readme, /Exit codes/i);
+  assert.match(readme, /argument array/i);
+  assert.match(readme, /not supported/i);
   assert.match(readme, /\.worktrees\/carlos-worktree-/);
   assert.match(readme, /--path/);
+  assert.match(readme, /task show/);
+  assert.match(readme, /--task-id/);
   const cliDoc = fs.readFileSync(path.join(HUB, 'docs', 'cli.md'), 'utf8');
   assert.match(cliDoc, /sandbox --cmd/);
-  assert.match(cliDoc, /参数数组/);
-  assert.match(cliDoc, /不支持.*管道/);
+  assert.match(cliDoc, /argument array/);
+  assert.match(cliDoc, /unsupported/i);
   assert.match(cliDoc, /scripts\/check\.mjs/);
   assert.match(cliDoc, /\.worktrees\/carlos-worktree-/);
-  assert.match(cliDoc, /允许指向项目仓库外/);
+  assert.match(cliDoc, /outside the repo/);
   assert.match(cliDoc, /WORKTREE_REMOVE_FAILED/);
   const changelog = fs.readFileSync(path.join(HUB, 'CHANGELOG.md'), 'utf8');
   assert.match(changelog, /sandbox --cmd/);
@@ -275,6 +277,8 @@ test('文档/发布配置：README 用户视角、CHANGELOG、内部文档移除
   assert.ok(pkg.engines && /20/.test(pkg.engines.node));
   assert.match(pkg.scripts.prepublishOnly, /npm test/);
   assert.ok(pkg.files.includes('docs/cli.md') && pkg.files.includes('CHANGELOG.md'));
+  assert.ok(pkg.files.includes('docs/i18n.md'));
+  assert.ok(pkg.files.includes('README.zh-CN.md') && pkg.files.includes('README.ja.md') && pkg.files.includes('README.ru.md'));
   assert.ok(!pkg.files.includes('docs/run-journal-pilot.md') && !pkg.files.includes('docs/duplicate-commands.md'));
   const yml = fs.readFileSync(path.join(HUB, '.github', 'workflows', 'privacy.yml'), 'utf8');
   assert.match(yml, /windows-latest/);

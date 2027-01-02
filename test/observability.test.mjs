@@ -14,7 +14,7 @@ const CLI = path.join(HUB, 'bin', 'carlos-flywheel.mjs');
 function run(args, env) {
   const r = spawnSync(process.execPath, [CLI, ...args], {
     cwd: HUB, encoding: 'utf8', windowsHide: true, timeout: 30000,
-    env: { ...process.env, ...env },
+    env: { ...process.env, CARLOS_FLYWHEEL_LANG: 'zh', ...env },
   });
   let json = null;
   try { json = JSON.parse(r.stdout); } catch { /* ignore */ }

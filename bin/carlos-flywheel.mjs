@@ -12,6 +12,8 @@ import { runDoctor } from '../lib/cli/doctor.mjs';
 import { buildOverview, printOverview } from '../lib/cli/overview.mjs';
 import { formatCommandHelp } from '../lib/cli/help.mjs';
 import { renderForward } from '../lib/cli/render.mjs';
+import { resolveLanguage, t } from '../lib/i18n.mjs';
+import { SPECIAL_HELP_I18N } from '../lib/cli/help-i18n.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const RESOURCE_ROOT = path.resolve(__dirname, '..');
@@ -22,17 +24,10 @@ const KERNEL_DIR = path.resolve(RESOURCE_ROOT, 'core');
 const PROJECTS_DIR = path.join(FLYWHEEL_HOME, 'projects');
 const VERSION = JSON.parse(fs.readFileSync(path.join(RESOURCE_ROOT, 'package.json'), 'utf8')).version;
 
-const SPECIAL_HELP = {
-  init: { summary: '初始化项目配置、工作区、state.json 与 RUNBOOK', usage: 'init --repo <git仓库> [--id <项目id>] [--workspace <目录>] [--workflow generic|public-release] [--timezone Asia/Shanghai] [--dry-run] [--json]', example: 'carlos-flywheel init --repo <repo-path> --id demo --dry-run' },
-  project: { summary: '查看项目配置（project list / project show <id>）', usage: 'project list [--json] | project show <id> [--json]', example: 'carlos-flywheel project list --json' },
-  verify: { summary: '只读校验项目配置、仓库、状态、RUNBOOK 契约与内核脚本', usage: 'verify --project <id> [--json]', example: 'carlos-flywheel verify --project demo --json' },
-  status: { summary: '查看项目状态、任务/经验/运行计数与最近报告', usage: 'status --project <id> [--json]', example: 'carlos-flywheel status --project demo' },
-  doctor: { summary: '只读健康检查（状态、JSONL、锁、RUNBOOK、报告与 schedulesLock）', usage: 'doctor --project <id> [--json]', example: 'carlos-flywheel doctor --project demo --json' },
-  overview: { summary: '一屏状态看板；健康检查有错误时退出码 1', usage: 'overview --project <id> [--json]', example: 'carlos-flywheel overview --project demo' },
-};
-function commandHelp(cmd) {
-  if (Object.prototype.hasOwnProperty.call(FORWARD, cmd)) return formatCommandHelp(cmd);
-  if (SPECIAL_HELP[cmd]) return `carlos-flywheel ${cmd} — ${SPECIAL_HELP[cmd].summary}\n\n用法：\n  carlos-flywheel ${SPECIAL_HELP[cmd].usage}\n\n示例：\n  ${SPECIAL_HELP[cmd].example}`;
+function commandHelp(cmd, lang = 'en') {
+  if (Object.prototype.hasOwnProperty.call(FORWARD, cmd)) return formatCommandHelp(cmd, lang);
+  const sp = SPECIAL_HELP_I18N[lang]?.[cmd] || SPECIAL_HELP_I18N.en?.[cmd];
+  if (sp) { const sep = lang === 'zh' ? '：' : ':'; return `carlos-flywheel ${cmd} — ${sp.summary}\n\n${t(lang, 'common.usage')}${sep}\n  carlos-flywheel ${sp.usage}\n\n${t(lang, 'common.examples')}${sep}\n  ${sp.example}`; }
   return null;
 }
 
@@ -44,41 +39,59 @@ const TOP_LEVEL_ALLOWED = {
   doctor: new Set(['--dry-run', '--help', '-h']),
   overview: new Set(['--dry-run', '--help', '-h']),
 };
-function assertKnownFlags(cmd, args) {
+function assertKnownFlags(cmd, args, lang = 'en') {
   const allowed = TOP_LEVEL_ALLOWED[cmd];
   if (!allowed) return;
   for (const a of args) {
     if (!a.startsWith('-')) continue;
     if (a === '--project' || a === '--json') continue;
     if (allowed.has(a)) continue;
-    const err = new Error(`未知参数：${a}（命令 ${cmd}）`);
+    const err = new Error(t(lang, 'err.unknown_arg', { arg: a, cmd }));
     err.exitCode = 2;
     throw err;
   }
 }
 
-const parsed = parseArgv(process.argv.slice(2));
+const rawArgs = process.argv.slice(2);
+let cliLangRaw = null;
+const argsNoLang = [];
+for (let i = 0; i < rawArgs.length; i++) {
+  const a = rawArgs[i];
+  if (a === '--lang') { cliLangRaw = rawArgs[++i] ?? ''; continue; }
+  if (String(a).startsWith('--lang=')) { cliLangRaw = String(a).slice('--lang='.length); continue; }
+  argsNoLang.push(a);
+}
+let lang = 'en';
+try {
+  lang = resolveLanguage({ cli: cliLangRaw, env: process.env });
+} catch (e) {
+  console.error(prefixed(t('en', 'err.prefix'), e.message));
+  process.exit(2);
+}
+const explicitLang = cliLangRaw !== null || Boolean(process.env.CARLOS_FLYWHEEL_LANG);
+function prefixed(prefix, msg) { return /：$/.test(prefix) ? prefix + msg : prefix + ' ' + msg; }
+const parsed = parseArgv(argsNoLang);
 const [cmd, ...rest] = parsed.rest;
-if (!cmd || cmd === '--help' || cmd === '-h') { printHelp(); process.exit(0); }
+if (!cmd || cmd === '--help' || cmd === '-h') { printHelp(lang); process.exit(0); }
 if (cmd === 'help') {
   const target = rest[0];
-  if (!target) { printHelp(); process.exit(0); }
-  const help = commandHelp(target);
+  if (!target) { printHelp(lang); process.exit(0); }
+  const help = commandHelp(target, lang);
   if (help) { console.log(help); process.exit(0); }
-  console.error('错误：未知命令：' + target);
-  console.error('提示：运行 carlos-flywheel --help 查看全部命令。');
+  console.error(prefixed(t(lang, 'err.prefix'), t(lang, 'err.unknown_help_target', { cmd: target })));
+  console.error(t(lang, 'hint.prefix') + ' ' + t(lang, 'hint.help_target'));
   process.exit(2);
 }
 if (cmd === '--version' || cmd === '-v') { console.log('carlos-flywheel ' + VERSION); process.exit(0); }
 if (rest.includes('--help') || rest.includes('-h')) {
-  const help = commandHelp(cmd);
+  const help = commandHelp(cmd, lang);
   if (help) { console.log(help); process.exit(0); }
 }
 
 try {
-  assertKnownFlags(cmd, rest);
+  assertKnownFlags(cmd, rest, lang);
   if (cmd === 'init') {
-    runInit({ rest, json: parsed.json, flywheelHome: FLYWHEEL_HOME, projectsDir: PROJECTS_DIR, resourceRoot: RESOURCE_ROOT });
+    runInit({ rest, json: parsed.json, flywheelHome: FLYWHEEL_HOME, projectsDir: PROJECTS_DIR, resourceRoot: RESOURCE_ROOT, lang });
     process.exit(0);
   }
   if (cmd === 'project') {
@@ -86,34 +99,36 @@ try {
     if (sub === 'list') {
       const list = loadProjects(PROJECTS_DIR).map((p) => ({ id: p.id, name: p.name, repo: p.repo, workspace: p.workspace, workflow: p.workflow || null, status: p.status || 'active' }));
       if (parsed.json) console.log(JSON.stringify({ ok: true, projects: list }, null, 2));
-      else if (!list.length) console.log('暂无项目。运行 carlos-flywheel init --repo <git仓库路径> 创建第一个项目。');
+      else if (!list.length) console.log(t(lang, 'project.list_empty'));
       else {
-        console.log('ID\t名称\t工作流\t工作区');
+        console.log(t(lang, 'project.list_header'));
         for (const p of list) console.log(`${p.id}\t${p.name}\t${p.workflow || '-'}\t${p.workspace}`);
       }
       process.exit(0);
     }
     if (sub === 'show') {
-      const p = requireProject(rest[1] || parsed.projectId, PROJECTS_DIR);
+      const p = requireProject(rest[1] || parsed.projectId, PROJECTS_DIR, lang);
+      if (!explicitLang && p.language) lang = resolveLanguage({ project: p });
       if (parsed.json) console.log(JSON.stringify(p, null, 2));
       else {
-        console.log(`项目：${p.name || p.id} (${p.id})`);
-        console.log(`工作流：${p.workflow || '-'}  时区：${p.timezone || 'Asia/Shanghai'}`);
-        console.log(`状态：${p.status || 'active'}`);
-        console.log(`仓库：${p.repo || '-'}`);
-        console.log(`工作区：${p.workspace || '-'}`);
+        console.log(`${t(lang, 'project.labels')} ${p.name || p.id} (${p.id})`);
+        console.log(`${t(lang, 'project.workflow')} ${p.workflow || '-'}  ${t(lang, 'project.timezone')} ${p.timezone || 'Asia/Shanghai'}`);
+        console.log(`${t(lang, 'project.status')} ${p.status || 'active'}`);
+        console.log(`${t(lang, 'project.repo')} ${p.repo || '-'}`);
+        console.log(`${t(lang, 'project.workspace')} ${p.workspace || '-'}`);
       }
       process.exit(0);
     }
-    throw new Error('未知 project 子命令：' + sub);
+    throw new Error(t(lang, 'err.unknown_project_sub', { sub }));
   }
 
   if (cmd === 'verify') {
-    const p = requireProject(parsed.projectId, PROJECTS_DIR);
-    const result = verifyProject(p, KERNEL_DIR);
+    const p = requireProject(parsed.projectId, PROJECTS_DIR, lang);
+    if (!explicitLang && p.language) lang = resolveLanguage({ project: p });
+    const result = verifyProject(p, KERNEL_DIR, lang);
     if (parsed.json) console.log(JSON.stringify(result, null, 2));
     else {
-      console.log(`${result.ok ? '✅' : '❌'} ${p.id} (${p.workflow || '未设置 workflow'})`);
+      console.log(`${result.ok ? '✅' : '❌'} ${p.id} (${p.workflow || t(lang, 'verify.workflow_missing')})`);
       for (const c of result.checks) {
         const mark = c.ok ? '✅' : (c.severity === 'warn' ? '⚠️' : '❌');
         console.log(`  ${mark} ${c.id}: ${c.detail}`);
@@ -123,50 +138,54 @@ try {
   }
 
   if (cmd === 'doctor') {
-    const p = requireProject(parsed.projectId, PROJECTS_DIR);
-    const result = runDoctor(p, { flywheelHome: FLYWHEEL_HOME, kernelDir: KERNEL_DIR });
+    const p = requireProject(parsed.projectId, PROJECTS_DIR, lang);
+    if (!explicitLang && p.language) lang = resolveLanguage({ project: p });
+    const result = runDoctor(p, { flywheelHome: FLYWHEEL_HOME, kernelDir: KERNEL_DIR, lang });
     if (parsed.json) console.log(JSON.stringify(result, null, 2));
     else {
-      console.log(`${result.ok ? '✅' : '❌'} doctor: ${p.id} (${result.summary.errors} errors, ${result.summary.warnings} warnings)`);
+      console.log(`${result.ok ? '✅' : '❌'} doctor: ${p.id} (${result.summary.errors} ${t(lang, 'doctor.errors')}, ${result.summary.warnings} ${t(lang, 'doctor.warnings')})`);
       for (const c of result.checks) { const mark = c.ok ? '✅' : (c.severity === 'warn' ? '⚠️' : '❌'); console.log(`  ${mark} ${c.id}: ${c.detail}`); }
     }
     process.exit(result.ok ? 0 : 1);
   }
 
   if (cmd === 'overview') {
-    const p = requireProject(parsed.projectId, PROJECTS_DIR);
+    const p = requireProject(parsed.projectId, PROJECTS_DIR, lang);
+    if (!explicitLang && p.language) lang = resolveLanguage({ project: p });
     const result = buildOverview(p, { flywheelHome: FLYWHEEL_HOME, kernelDir: KERNEL_DIR });
     if (parsed.json) console.log(JSON.stringify(result, null, 2));
-    else console.log(printOverview(result));
+    else console.log(printOverview(result, lang));
     process.exit(result.ok ? 0 : 1);
   }
 
   if (cmd === 'status') {
-    const p = requireProject(parsed.projectId, PROJECTS_DIR);
+    const p = requireProject(parsed.projectId, PROJECTS_DIR, lang);
+    if (!explicitLang && p.language) lang = resolveLanguage({ project: p });
     const result = statusProject(p);
     if (parsed.json) console.log(JSON.stringify(result, null, 2));
     else {
-      console.log(`项目：${p.name} (${p.id})`);
-      console.log(`工作流：${p.workflow || '-'}  时区：${p.timezone || 'Asia/Shanghai'}`);
-      console.log(`仓库：${p.repo}`);
-      console.log(`工作区：${p.workspace}`);
-      if (result.repo) console.log(`Git：${result.repo.branch || '(detached)'} @ ${result.repo.head}${result.repo.dirty ? '（有未提交改动）' : '（干净）'}`);
+      console.log(`${t(lang, 'status.project')} ${p.name} (${p.id})`);
+      console.log(`${t(lang, 'status.workflow')} ${p.workflow || '-'}  ${t(lang, 'project.timezone')} ${p.timezone || 'Asia/Shanghai'}`);
+      console.log(`${t(lang, 'status.repo')} ${p.repo}`);
+      console.log(`${t(lang, 'status.workspace')} ${p.workspace}`);
+      if (result.repo) console.log(`${t(lang, 'project.git')} ${result.repo.branch || '(detached)'} @ ${result.repo.head}${result.repo.dirty ? t(lang, 'project.dirty') : t(lang, 'project.clean')}`);
       if (result.state) {
         const cur = result.state.current ? result.state.current.version || JSON.stringify(result.state.current) : '-';
         const prep = result.state.prepared ? `${result.state.prepared.status || '?'} ${result.state.prepared.version || ''}`.trim() : '-';
-        console.log(`状态：schema=${result.state.schema} rev=${result.state.rev} status=${result.state.status} current=${cur} prepared=${prep}`);
-        if (result.state.requirements) console.log(`需求队列：next=${result.state.requirements.next} history=${result.state.requirements.history}`);
-      } else console.log('状态：未找到 state.json');
-      console.log(`学习库：${result.learnings.open}/${result.learnings.total} open 任务：${result.tasks.total} 运行记录：${result.runs.total}`);
-      if (result.latestReport) console.log(`最近报告：${result.latestReport}`);
+        console.log(`${t(lang, 'project.state')} schema=${result.state.schema} rev=${result.state.rev} status=${result.state.status} current=${cur} prepared=${prep}`);
+        if (result.state.requirements) console.log(`${t(lang, 'project.requirements')} next=${result.state.requirements.next} history=${result.state.requirements.history}`);
+      } else console.log(t(lang, 'project.state_missing'));
+      console.log(`${t(lang, 'project.learnings')} ${result.learnings.open}/${result.learnings.total} open  ${t(lang, 'project.tasks')} ${result.tasks.total}  ${t(lang, 'project.runs')} ${result.runs.total}`);
+      if (result.latestReport) console.log(`${t(lang, 'project.latest_report')} ${result.latestReport}`);
     }
     process.exit(0);
   }
 
   const def = FORWARD[cmd];
-  if (!def) throw new Error('未知命令：' + cmd);
-  const p = requireProject(parsed.projectId, PROJECTS_DIR);
-  if (!p.workspace) throw new Error('项目缺少 workspace：' + p.id);
+  if (!def) throw new Error(t(lang, 'err.unknown_cmd', { cmd }));
+  const p = requireProject(parsed.projectId, PROJECTS_DIR, lang);
+  if (!explicitLang && p.language) lang = resolveLanguage({ project: p });
+  if (!p.workspace) throw new Error(t(lang, 'err.workspace_missing', { id: p.id }));
   const adapterDir = p.workflow ? path.join(RESOURCE_ROOT, 'adapters', p.workflow) : null;
   const adapterPath = def.adapter && adapterDir ? path.join(adapterDir, def.adapter) : null;
   let scriptPath = adapterPath && fs.existsSync(adapterPath)
@@ -179,7 +198,7 @@ try {
         console.log(JSON.stringify({
           ok: true, skipped: true, reason: 'session_db_not_configured', workflow: p.workflow || null,
           dryRun: rest.includes('--dry-run'), reportFile: null,
-          message: '未配置会话库（项目 sessionDb 或 CARLOS_FLYWHEEL_SESSION_DB），scan-pending-plans 已跳过',
+          message: lang === 'zh' ? '未配置会话库（项目 sessionDb 或 CARLOS_FLYWHEEL_SESSION_DB），scan-pending-plans 已跳过' : 'Session DB is not configured (project sessionDb or CARLOS_FLYWHEEL_SESSION_DB); scan-pending-plans skipped',
         }, null, 2));
         process.exit(0);
       }
@@ -188,13 +207,13 @@ try {
     } else {
       console.log(JSON.stringify({
         ok: false, code: 'WORKFLOW_ADAPTER_MISSING', command: cmd, workflow: p.workflow || null,
-        message: `命令 ${cmd} 需要 public-release workflow 适配器（当前 workflow=${p.workflow || '未设置'}）`,
+        message: lang === 'zh' ? `命令 ${cmd} 需要 public-release workflow 适配器（当前 workflow=${p.workflow || '未设置'}）` : `Command ${cmd} requires the public-release workflow adapter (current workflow=${p.workflow || 'unset'})`,
       }, null, 2));
       process.exit(2);
     }
   }
   if (!scriptPath || !fs.existsSync(scriptPath)) {
-    throw new Error('脚本不存在：' + (scriptPath || (def.adapter || def.script || 'unknown')));
+    throw new Error(t(lang, 'err.script_missing', { script: scriptPath || (def.adapter || def.script || 'unknown') }));
   }
   const args = [...rest];
   if (def.workspace) args.push('--workspace', p.workspace);
@@ -212,6 +231,7 @@ try {
       CARLOS_FLYWHEEL_WORKSPACE: p.workspace,
       CARLOS_FLYWHEEL_REPO: p.repo,
       CARLOS_FLYWHEEL_TIMEZONE: p.timezone || 'Asia/Shanghai',
+      CARLOS_FLYWHEEL_LANG: lang,
       ...(p.logHome ? { CARLOS_FLYWHEEL_LOG_HOME: p.logHome } : {}),
       ...(Array.isArray(p.logSources) ? { CARLOS_FLYWHEEL_LOG_SOURCES: JSON.stringify(p.logSources) } : {}),
       ...(p.sessionDb ? { CARLOS_FLYWHEEL_SESSION_DB: p.sessionDb } : {}),
@@ -228,7 +248,7 @@ try {
       try {
         const sub = rest.find((x) => !String(x).startsWith('-')) || '';
         const data = JSON.parse(out);
-        rendered = renderForward(cmd, sub, data, { projectId: p.id });
+        rendered = renderForward(cmd, sub, data, { projectId: p.id, lang });
       } catch { rendered = null; }
     }
     if (rendered !== null && rendered !== undefined) process.stdout.write(rendered + '\n');
@@ -236,15 +256,17 @@ try {
     if (errOut) process.stderr.write(errOut);
   }
   const status = typeof r.status === 'number' ? r.status : 1;
-  if (status === 2) console.error(`提示：参数或用法有误；运行 carlos-flywheel ${cmd} --help 查看用法与示例。`);
-  else if (status === 3) console.error('提示：运行锁被占用；请查看输出中的 holder，等待锁释放或按项目策略处理，不要手工删除未过期锁。');
+  if (status === 2) console.error(t(lang, 'hint.exit2', { cmd }));
+  else if (status === 3) console.error(t(lang, 'hint.exit3'));
   process.exit(status);
 } catch (e) {
   const msg = e && e.message ? e.message : String(e);
-  console.error('错误：' + msg);
-  if (/项目不存在|缺少 --project/.test(msg)) console.error('提示：运行 carlos-flywheel project list 查看可用项目，或用 --project <id> 指定项目。');
-  else if (/缺少 --repo|init /.test(msg)) console.error('提示：运行 carlos-flywheel init --help 查看初始化用法与示例。');
-  else console.error('提示：运行 carlos-flywheel --help 或 carlos-flywheel <命令> --help 查看用法与示例。');
-  process.exit(2);
+  console.error(prefixed(t(lang, 'err.prefix'), msg));
+  const code = e && e.code ? String(e.code) : '';
+  if (code === 'INVALID_LANGUAGE') console.error(t('en', 'lang.unsupported', { raw: e.raw || '' }));
+  else if (code === 'ERR_PROJECT') console.error(t(lang, 'hint.project'));
+  else if (code === 'ERR_INIT') console.error(t(lang, 'hint.init'));
+  else console.error(t(lang, 'hint.help'));
+  process.exit(e && e.exitCode ? e.exitCode : 2);
 }
 

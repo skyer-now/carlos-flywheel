@@ -14,6 +14,7 @@ const CLI = path.join(HUB, 'bin', 'carlos-flywheel.mjs');
 function runCli(args, env = {}) {
   const clean = { ...process.env };
   for (const k of ['CARLOS_FLYWHEEL_LOG_HOME', 'CARLOS_FLYWHEEL_LOG_SOURCES', 'CARLOS_FLYWHEEL_SESSION_DB', 'CARLOS_FLYWHEEL_PROJECT', 'CARLOS_FLYWHEEL_WORKSPACE', 'CARLOS_FLYWHEEL_REPO']) delete clean[k];
+  if (!clean.CARLOS_FLYWHEEL_LANG) clean.CARLOS_FLYWHEEL_LANG = 'zh';
   const r = spawnSync(process.execPath, [CLI, ...args], {
     cwd: HUB, encoding: 'utf8', windowsHide: true, timeout: 30000,
     env: { ...clean, ...env },
