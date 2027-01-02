@@ -62,12 +62,12 @@ function parseArgs(argv) {
 function withCircuitLock(ws, fn) {
   const lockFile = path.join(ws, 'runs', '.circuit.lock');
   const info = { kind: 'circuit-breaker', pid: process.pid, runId: 'circuit-' + process.pid + '-' + Date.now() + '-' + crypto.randomBytes(2).toString('hex') };
-  return withFileLock(lockFile, info, fn, { ttlMinutes: 5, timeoutMs: 5000 });
+  return withFileLock(lockFile, info, fn, { ttlMinutes: 5, timeoutMs: 20000 });
 }
 function withApprovalsLock(ws, fn) {
   const lockFile = path.join(ws, 'runs', '.approvals.lock');
   const info = { kind: 'circuit-approvals', pid: process.pid, runId: 'approvals-' + process.pid + '-' + Date.now() + '-' + crypto.randomBytes(2).toString('hex') };
-  return withFileLock(lockFile, info, fn, { ttlMinutes: 5, timeoutMs: 5000 });
+  return withFileLock(lockFile, info, fn, { ttlMinutes: 5, timeoutMs: 20000 });
 }
 function circuitFile(ws) { return path.join(ws, 'circuit.json'); }
 function approvalsFile(ws) { return path.join(ws, 'approvals.json'); }

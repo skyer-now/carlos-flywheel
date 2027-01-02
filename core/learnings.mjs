@@ -59,7 +59,7 @@ const jsonl = (ws) => path.join(ws, 'learnings.jsonl');
 function withLearnLock(ws, fn) {
   const lockFile = path.join(ws, 'runs', '.learnings.lock');
   const info = { kind: 'learnings', pid: process.pid, runId: 'learnings-' + process.pid + '-' + Date.now() + '-' + crypto.randomBytes(2).toString('hex') };
-  return withFileLock(lockFile, info, fn, { ttlMinutes: 5, timeoutMs: 5000 });
+  return withFileLock(lockFile, info, fn, { ttlMinutes: 5, timeoutMs: 20000 });
 }
 const mdFile = (ws) => path.join(ws, 'learnings.md');
 const archiveFile = (ws) => path.join(ws, 'learnings-archive.jsonl');

@@ -95,7 +95,7 @@ function render(list) {
 }
 function withLock(fn) {
   const info = { kind: 'task-graph', pid: process.pid, runId: 'taskgraph-' + process.pid + '-' + Date.now() + '-' + crypto.randomBytes(2).toString('hex') };
-  return withFileLock(lockFile, info, fn, { ttlMinutes: 5, timeoutMs: 5000 });
+  return withFileLock(lockFile, info, fn, { ttlMinutes: 5, timeoutMs: 20000 });
 }
 
 if (cmd === 'add') {

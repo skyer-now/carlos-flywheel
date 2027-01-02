@@ -448,7 +448,7 @@ export function withStateLock(workspace, fn, { ttlMinutes = 2, timeoutMs = 15000
 }
 
 /** 通用带 TTL/陈旧回收的本地文件锁，供 task-graph/learnings/circuit-breaker 等复用。 */
-export function withFileLock(lockFile, info, fn, { ttlMinutes = 5, timeoutMs = 5000 } = {}) {
+export function withFileLock(lockFile, info, fn, { ttlMinutes = 5, timeoutMs = 20000 } = {}) {
   const key = path.resolve(lockFile);
   const depth = heldStateLocks.get(key) || 0;
   if (depth > 0) {
