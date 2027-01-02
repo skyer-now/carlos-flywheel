@@ -27,6 +27,11 @@ carlos-flywheel journal record-build --version <ver> --build-dir <dir> [--instal
 - `--build-dir` 为必填（或使用环境变量 `CARLOS_FLYWHEEL_BUILD_DIR`）；缺少时返回 `{"ok":false,"code":"BUILD_DIR_REQUIRED"}` 与退出码 2，不再从 `--repo` 推导 `.plugin-build/...` 默认路径，也不会隐式回落安装目录。
 - 成功后返回构建目录、文件清单与 manifest 哈希；用于发布记录与核验。
 
+## journal 节点窗口
+
+- `journal start --lock node` 接受当前自动循环窗口：`0000`、`0200`、`0800`、`1400`、`2000`、`2200`，并兼容旧窗口 `0930`、`1100`、`1700`；非法窗口返回退出码 2 且不创建锁文件。
+- 节点锁文件位于 `runs/.lock.node-<HHmm>`；同一窗口锁互斥，释放/续期校验 holder（runId）。
+
 ## 退出码策略
 
 | 退出码 | 含义 |

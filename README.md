@@ -33,7 +33,7 @@ carlos-flywheel --help
 在源码目录可直接用 `node bin/carlos-flywheel.mjs` 代替 `carlos-flywheel`。准备一个真实 Git 仓库后：
 
 ```bash
-# 1) 预览将创建的目录与配置（不写盘）
+# 1) 预览将创建的配置、RUNBOOK/state/子目录与下一步（不写盘）
 carlos-flywheel init --repo <repo-path> --dry-run
 
 # 2) 正式初始化：创建项目配置、工作区、state.json v2 与 RUNBOOK
